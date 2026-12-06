@@ -5,7 +5,8 @@
 	import DetailPane from '$components/DetailPane.svelte';
 	import Splitter from '$components/Splitter.svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
+	import { onMount } from 'svelte';
 	import { clearSelection, isCatalogView, rememberedViewHref } from '$lib/library/params';
 	import {
 		listWidth,
@@ -48,13 +49,26 @@
 	// whole job is to show the view that history recorded rather than the newest
 	// preference. Restoring on either would overrule the user, and skipping them
 	// is also what makes a loop impossible.
-	afterNavigate(({ type }) => {
-		if (type === 'goto' || type === 'popstate') return;
+	function restoreRememberedView() {
 		const href = rememberedViewHref(page.url);
 		// Base-path-independent already: the href is built from page.url.pathname,
 		// which carries the deploy base path.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		if (href) void goto(href, { replaceState: true, keepFocus: true, noScroll: true });
+	}
+
+	afterNavigate(({ type }) => {
+		if (type === 'goto' || type === 'popstate') return;
+		restoreRememberedView();
+	});
+
+	// The layout holds the page back until it knows whether anyone needs to sign in,
+	// so on a fresh load (or right after signing in) this page mounts after the
+	// navigation that brought the browser here has already finished, and the
+	// afterNavigate above never hears of it. Mounting with no navigation in flight is
+	// exactly that case, and it is always an arrival.
+	onMount(() => {
+		if (navigating.type === null) restoreRememberedView();
 	});
 </script>
 
