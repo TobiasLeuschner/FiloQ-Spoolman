@@ -462,12 +462,26 @@ jobs:
           npx playwright test --project screenshots
 
       # The same screenshots as a download, so they can be looked at without Argos.
+      # Under CI the Argos reporter keeps them as test attachments, named
+      # argos-screenshot-screenshots-<name>-<hash>.png; collect them under plain names.
+      - name: Collect client_v2 screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          cd tests_frontend_v2
+          mkdir -p screenshots-ci
+          for f in test-results/*/attachments/argos-screenshot-*.png; do
+            [ -e "$f" ] || continue
+            name=$(basename "$f" | sed -E 's/^argos-screenshot-screenshots-//; s/-[0-9a-f]{40}\.png$/.png/')
+            cp "$f" "screenshots-ci/$name"
+          done
+          ls screenshots-ci | wc -l
+
       - name: Upload client_v2 screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4.4.0
         with:
           name: client_v2-screenshots
-          path: tests_frontend_v2/screenshots/
+          path: tests_frontend_v2/screenshots-ci/
           if-no-files-found: ignore
           retention-days: 14
 
