@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" viewBox="0 0 1024 1024">
+<title>FiloQ Spoolman</title>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0E7C6B"/><stop offset="1" stop-color="#085248"/></linearGradient></defs>
+<rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
+<circle cx="512" cy="530" r="380" fill="#000" opacity=".18"/>
+<circle cx="512" cy="512" r="380" fill="#FAFAF7"/>
+<circle cx="512" cy="512" r="330" fill="#F58C28"/>
+<circle cx="512" cy="512" r="304" fill="none" stroke="#CC6214" stroke-width="7"/>
+<circle cx="512" cy="512" r="270" fill="none" stroke="#CC6214" stroke-width="7"/>
+<circle cx="512" cy="512" r="236" fill="none" stroke="#CC6214" stroke-width="7"/>
+<circle cx="512" cy="512" r="202" fill="none" stroke="#CC6214" stroke-width="7"/>
+<circle cx="512" cy="512" r="168" fill="none" stroke="#CC6214" stroke-width="7"/>
+<circle cx="512" cy="512" r="150" fill="#FAFAF7"/>
+<g fill="#085248"><circle cx="512.0" cy="419.0" r="26"/><circle cx="431.5" cy="558.5" r="26"/><circle cx="592.5" cy="558.5" r="26"/><circle cx="512" cy="512" r="38.5"/></g>
+<polyline points="797.8,677.0 899.6,747.6 937.6,873.0" fill="none" stroke="#F58C28" stroke-width="30" stroke-linejoin="round"/>
+</svg>

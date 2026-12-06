@@ -1,18 +1,29 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Donkie/Spoolman/assets/2332094/4e6e80ac-c7be-4ad2-9a33-dedc1b5ba30e">
-  <source media="(prefers-color-scheme: light)" srcset="https://github.com/Donkie/Spoolman/assets/2332094/3c120b3a-1422-42f6-a16b-8d5a07c33000">
-  <img alt="Icon of a filament spool" src="https://github.com/Donkie/Spoolman/assets/2332094/3c120b3a-1422-42f6-a16b-8d5a07c33000">
-</picture>
+<p align="center">
+  <img alt="FiloQ Spoolman logo: a filament spool on a teal background" src=".github/media/filoq-spoolman.svg" width="128">
+</p>
 
-<br/>
+# FiloQ Spoolman
 
-_Keep track of your inventory of 3D-printer filament spools._
+_Keep track of your inventory of 3D-printer filament spools — in the look of the [FiloQ](https://www.filoq.de) app._
+
+> [!NOTE]
+> **FiloQ Spoolman is an unofficial fork of [Spoolman](https://github.com/Donkie/Spoolman) by Donkie (Daniel Hultgren).**
+> It is not affiliated with or supported by the original project. Please report problems with this fork
+> [here](https://github.com/TobiasLeuschner/FiloQ-Spoolman/issues), not upstream.
+> If you like Spoolman itself, consider [sponsoring its author](https://github.com/sponsors/Donkie).
+
+### What is different from Spoolman
+* **FiloQ design**: teal/orange FiloQ colors, the FiloQ logo and the self-hosted Inter font (no Google Fonts requests).
+* **Extra fields for locations**, like for spools, filaments and vendors.
+* **Mobile fixes**: the inspector's number inputs fit on phone widths, no iOS zoom on form fields, comboboxes stay on screen with the iOS keyboard, long values no longer cause horizontal scrolling.
+* The update check and the links in the web client point to this repository.
+
+Everything else, including the API, the database and all integrations, works exactly like upstream Spoolman.
 
 Spoolman is a self-hosted web service designed to help you efficiently manage your 3D printer filament spools and monitor their usage. It acts as a centralized database that seamlessly integrates with popular 3D printing software like [OctoPrint](https://octoprint.org/) and [Klipper](https://www.klipper3d.org/)/[Moonraker](https://moonraker.readthedocs.io/en/latest/). When connected, it automatically updates spool weights as printing progresses, giving you real-time insights into filament usage.
 
-[![Static Badge](https://img.shields.io/badge/Spoolman%20Wiki-blue?link=https%3A%2F%2Fgithub.com%2FDonkie%2FSpoolman%2Fwiki)](https://github.com/Donkie/Spoolman/wiki)
-[![GitHub Release](https://img.shields.io/github/v/release/Donkie/Spoolman)](https://github.com/Donkie/Spoolman/releases)
-[![GitHub Sponsors](https://img.shields.io/github/sponsors/Donkie?logo=githubsponsors&logoColor=EA4AAA&color=EA4AAA)](https://github.com/sponsors/Donkie)
+[![Spoolman Wiki](https://img.shields.io/badge/Spoolman%20Wiki-blue)](https://github.com/Donkie/Spoolman/wiki)
+[![GitHub Release](https://img.shields.io/github/v/release/TobiasLeuschner/FiloQ-Spoolman)](https://github.com/TobiasLeuschner/FiloQ-Spoolman/releases)
 
 ### Features
 * **Filament Management**: Keep comprehensive records of filament types, manufacturers, and individual spools.
@@ -51,16 +62,29 @@ Spoolman is a self-hosted web service designed to help you efficiently manage yo
 </table>
 
 ## Installation
-Please see the [Installation page on the Wiki](https://github.com/Donkie/Spoolman/wiki/Installation) for details how to install Spoolman.
+FiloQ Spoolman is a drop-in replacement for Spoolman: it uses the same database, environment variables and ports.
+With Docker, replace the image in your `docker-compose.yml`:
+
+```yaml
+services:
+  spoolman:
+    image: ghcr.io/tobiasleuschner/filoq-spoolman:latest
+    restart: unless-stopped
+    volumes:
+      - ./data:/home/app/.local/share/spoolman
+    ports:
+      - "7912:8000"
+    environment:
+      - TZ=Europe/Berlin
+```
+
+For everything else, the [Installation page of the Spoolman Wiki](https://github.com/Donkie/Spoolman/wiki/Installation) applies.
 
 If the new client misbehaves on your setup, set `SPOOLMAN_LEGACY_CLIENT=TRUE` to go back to
 the previous one. Both ship in every release and talk to the same API, so your data is
-untouched either way — but please [report the problem](https://github.com/Donkie/Spoolman/issues)
+untouched either way — but please [report the problem](https://github.com/TobiasLeuschner/FiloQ-Spoolman/issues)
 so it can be fixed.
 
-## Sponsors
-Spoolman is developed and maintained in my spare time. If it is useful to you, consider [sponsoring the project](https://github.com/sponsors/Donkie).
-
-<a href="https://github.com/sponsors/Donkie">
-  <img alt="The people currently sponsoring Spoolman" src=".github/media/sponsors.svg">
-</a>
+## License
+MIT, like Spoolman. See [LICENSE](LICENSE). Spoolman is © Daniel Hultgren; the FiloQ changes are © Tobias Leuschner.
+The bundled Inter font is licensed under the SIL Open Font License (see `client_v2/src/lib/assets/fonts/OFL.txt`).

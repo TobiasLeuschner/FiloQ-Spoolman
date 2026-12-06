@@ -10,7 +10,8 @@ from spoolman import env
 
 logger = logging.getLogger(__name__)
 
-LATEST_RELEASE_URL = "https://api.github.com/repos/Donkie/Spoolman/releases/latest"
+RELEASES_URL = "https://github.com/TobiasLeuschner/FiloQ-Spoolman/releases"
+LATEST_RELEASE_URL = "https://api.github.com/repos/TobiasLeuschner/FiloQ-Spoolman/releases/latest"
 CHECK_INTERVAL = datetime.timedelta(hours=12)
 
 # Latest released version seen on GitHub, None until a check has succeeded.
@@ -52,9 +53,10 @@ async def _check() -> None:
     latest_version = version
     if is_update_available():
         logger.warning(
-            "A new version of Spoolman is available: v%s (running v%s). https://github.com/Donkie/Spoolman/releases",
+            "A new version of FiloQ Spoolman is available: v%s (running v%s). %s",
             version,
             env.get_version(),
+            RELEASES_URL,
         )
 
 

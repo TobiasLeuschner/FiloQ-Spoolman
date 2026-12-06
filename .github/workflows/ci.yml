@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/tags/') }}
 
 env:
-  GHCR_IMAGE: donkie/spoolman
+  GHCR_IMAGE: tobiasleuschner/filoq-spoolman
 
 jobs:
   #
@@ -701,7 +701,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # The trailing type=ref,event=branch is what gives an unmerged branch a
-      # pullable image (ghcr.io/donkie/spoolman:my-branch) for a bug reporter to
+      # pullable image (ghcr.io/tobiasleuschner/filoq-spoolman:my-branch) for a bug reporter to
       # test. It is GHCR-only and skips master (already published as :edge), so
       # Docker Hub keeps carrying nothing but :edge and tagged releases.
       - name: Extract metadata (tags, labels) for GHCR
@@ -717,8 +717,11 @@ jobs:
             type=semver,pattern={{major}}
             type=ref,event=branch,enable=${{ github.ref_name != 'master' }}
 
+      # Docker Hub is optional: set the REMOTE_REGISTRY_* variables/secrets in the
+      # repository settings to enable it. Without them only GHCR is published.
       - name: Extract metadata (tags, labels) for Docker Hub
         id: meta-dh
+        if: ${{ vars.REMOTE_REGISTRY_URL != '' }}
         uses: docker/metadata-action@v5.5.1
         with:
           images: |
@@ -730,6 +733,7 @@ jobs:
             type=semver,pattern={{major}}
 
       - name: Log in to DockerHub
+        if: ${{ vars.REMOTE_REGISTRY_URL != '' }}
         uses: docker/login-action@v3.3.0
         with:
           registry: ${{ vars.REMOTE_REGISTRY_URL }}
@@ -804,8 +808,8 @@ jobs:
         run: |
           cd /tmp/spoolman
           echo '{
-            "project_name": "Spoolman",
-            "project_owner": "Donkie",
+            "project_name": "FiloQ-Spoolman",
+            "project_owner": "TobiasLeuschner",
             "version": "${{ github.ref_name }}"
           }' > release_info.json
 

@@ -4,7 +4,10 @@ version = "0.27.1"
 description = "A web service that keeps track of 3D printing spools."
 license = "MIT"
 readme = "README.md"
-authors = [{ name = "Donkie", email = "daniel.cf.hultgren@gmail.com" }]
+authors = [
+    { name = "Donkie", email = "daniel.cf.hultgren@gmail.com" },
+    { name = "Tobias Leuschner" },
+]
 dependencies = [
     "uvicorn~=0.34",
     "httptools>=0.6.4; platform_machine != \"armv7l\"",
