@@ -19,7 +19,7 @@ import { navTab, onlyVisible, openApp, openToolbarMenu, unique } from "./helpers
 
 test("server-backed settings survive a reload", async ({ page }) => {
   await openApp(page);
-  await navTab(page, "Settings", "Settings | Spoolman");
+  await navTab(page, "Settings", "Settings | FiloQ Spoolman");
 
   const currency = page.getByLabel("Currency");
   const baseUrl = page.getByLabel("Base URL");
@@ -56,7 +56,7 @@ test("server-backed settings survive a reload", async ({ page }) => {
 
 test("the theme choice is a browser preference and is applied before first paint", async ({ page }) => {
   await openApp(page);
-  await navTab(page, "Settings", "Settings | Spoolman");
+  await navTab(page, "Settings", "Settings | FiloQ Spoolman");
 
   const themeGroup = page.getByRole("group", { name: "Theme" });
 
@@ -80,7 +80,7 @@ test("an extra field can be added, is offered as a library filter, and can be re
   const fieldName = unique("Bin");
 
   await openApp(page);
-  await navTab(page, "Settings", "Settings | Spoolman");
+  await navTab(page, "Settings", "Settings | FiloQ Spoolman");
 
   await test.step("define a spool text field", async () => {
     // Spools are the entity tab the page opens on.
@@ -99,7 +99,7 @@ test("an extra field can be added, is offered as a library filter, and can be re
     // The toolbar builds its filter menu from the same field metadata, so this is
     // the round trip through `GET /api/v1/field/spool` that makes an extra field
     // useful rather than merely stored.
-    await navTab(page, "Library", "Library | Spoolman");
+    await navTab(page, "Library", "Library | FiloQ Spoolman");
     const menu = await openToolbarMenu(page, "Filter");
     await expect(menu.getByRole("button", { name: fieldName, exact: true })).toBeVisible();
     // Close the menu again so it isn't covering the toolbar for the next step.
@@ -108,7 +108,7 @@ test("an extra field can be added, is offered as a library filter, and can be re
   });
 
   await test.step("delete it again", async () => {
-    await navTab(page, "Settings", "Settings | Spoolman");
+    await navTab(page, "Settings", "Settings | FiloQ Spoolman");
 
     // Deleting a field also deletes its data on every spool, so the UI asks first.
     page.once("dialog", (dialog) => {

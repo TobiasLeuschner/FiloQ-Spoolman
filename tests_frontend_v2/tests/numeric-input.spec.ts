@@ -129,7 +129,7 @@ test("a comma typed into an extra field is stored as a decimal", async ({ page }
 
   try {
     await test.step("define a decimal extra field for spools", async () => {
-      await navTab(page, "Settings", "Settings | Spoolman");
+      await navTab(page, "Settings", "Settings | FiloQ Spoolman");
       await page.getByRole("button", { name: "Add Spool field" }).click();
       await page.getByPlaceholder("lower_snake_case").fill(fieldKey);
       await page.getByPlaceholder("Display name").fill(fieldName);
@@ -139,7 +139,7 @@ test("a comma typed into an extra field is stored as a decimal", async ({ page }
     });
 
     await test.step("type a comma decimal into it on a spool", async () => {
-      await navTab(page, "Library", "Library | Spoolman");
+      await navTab(page, "Library", "Library | FiloQ Spoolman");
       const dialog = await openAddSpoolModal(page);
       await dialog.getByRole("button", { name: /^Create a new filament/ }).click();
       await dialog.getByPlaceholder("e.g. Polymaker").fill(vendorName);
@@ -166,7 +166,7 @@ test("a comma typed into an extra field is stored as a decimal", async ({ page }
     });
   } finally {
     // Deleting a field takes its data with it, so the UI asks first.
-    await navTab(page, "Settings", "Settings | Spoolman");
+    await navTab(page, "Settings", "Settings | FiloQ Spoolman");
     page.once("dialog", (dialog) => dialog.accept());
     await page
       .locator(".table .row", { hasText: fieldKey })
@@ -183,7 +183,7 @@ test("a comma typed into an extra field is stored as a decimal", async ({ page }
  */
 test("the low-stock threshold takes a comma decimal and keeps it over a reload", async ({ page }) => {
   await openApp(page);
-  await navTab(page, "Settings", "Settings | Spoolman");
+  await navTab(page, "Settings", "Settings | FiloQ Spoolman");
 
   const threshold = page.getByRole("textbox", { name: "Low-stock threshold" });
   await threshold.fill("");

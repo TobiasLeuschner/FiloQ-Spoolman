@@ -55,7 +55,7 @@ test("dragging the splitter resizes the list, and the width is remembered", asyn
   expect(widened).toBeGreaterThan(DEFAULT_WIDTH + 150);
 
   await page.reload();
-  await expect(page).toHaveTitle("Library | Spoolman");
+  await expect(page).toHaveTitle("Library | FiloQ Spoolman");
   expect(await listWidth(page)).toBe(widened);
 });
 
@@ -97,7 +97,7 @@ test("the splitter is keyboard operable and double-clicks back to the default", 
   await sep.dblclick();
   expect(await listWidth(page)).toBe(DEFAULT_WIDTH);
   await page.reload();
-  await expect(page).toHaveTitle("Library | Spoolman");
+  await expect(page).toHaveTitle("Library | FiloQ Spoolman");
   expect(await listWidth(page)).toBe(DEFAULT_WIDTH);
 });
 

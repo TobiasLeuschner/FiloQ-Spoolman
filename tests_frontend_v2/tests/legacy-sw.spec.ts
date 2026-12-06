@@ -102,7 +102,7 @@ test("a legacy service worker registration destroys itself and the new UI boots"
   await test.step("the new client comes back without user intervention", async () => {
     await expect(page.locator("#legacy-shell")).toHaveCount(0);
     await expectAppShell(page);
-    await expect(page).toHaveTitle("Library | Spoolman");
+    await expect(page).toHaveTitle("Library | FiloQ Spoolman");
   });
 
   await test.step("nothing is left behind", async () => {

@@ -36,7 +36,7 @@ export async function expectAppShell(page: Page): Promise<void> {
 export async function openApp(page: Page): Promise<void> {
   await page.goto("/");
   await expectAppShell(page);
-  await expect(page).toHaveTitle("Library | Spoolman");
+  await expect(page).toHaveTitle("Library | FiloQ Spoolman");
 }
 
 /**

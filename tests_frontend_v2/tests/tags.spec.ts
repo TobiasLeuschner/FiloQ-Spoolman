@@ -228,7 +228,7 @@ test("a scanned tag opens its spool once auto-navigate is switched on", async ({
   await dialog.getByRole("button", { name: "Link tag" }).click();
   await expect(dialog).toBeHidden();
 
-  await navTab(page, "Settings", "Settings | Spoolman");
+  await navTab(page, "Settings", "Settings | FiloQ Spoolman");
 
   await test.step("Web NFC is offered only where it exists, so not here", async () => {
     // Chromium on Linux has no NDEFReader, which is the same situation as every
@@ -252,7 +252,7 @@ test("a scanned tag opens its spool once auto-navigate is switched on", async ({
     expect(page.url()).toBe(before);
   });
 
-  await navTab(page, "Library", "Library | Spoolman");
+  await navTab(page, "Library", "Library | FiloQ Spoolman");
   await scanUntil(request, uid, async () => {
     await expect(page).toHaveURL(new RegExp(`sel=spool(:|%3A)${id}`), { timeout: 1500 });
   });
@@ -269,10 +269,10 @@ test("a scanned tag opens its spool once auto-navigate is switched on", async ({
  */
 test("an unknown tag reports itself instead of navigating", async ({ page, request }) => {
   await openApp(page);
-  await navTab(page, "Settings", "Settings | Spoolman");
+  await navTab(page, "Settings", "Settings | FiloQ Spoolman");
   await page.getByLabel("Auto-navigate").click();
   // Back to a page that reacts to scans at all -- Settings deliberately doesn't.
-  await navTab(page, "Library", "Library | Spoolman");
+  await navTab(page, "Library", "Library | FiloQ Spoolman");
 
   const before = page.url();
   const unknown = uniqueUid();
@@ -301,7 +301,7 @@ test("a reader is paired by tapping a tag on it", async ({ page, request }) => {
   await dialog.getByRole("button", { name: "Link tag" }).click();
   await expect(dialog).toBeHidden();
 
-  await navTab(page, "Settings", "Settings | Spoolman");
+  await navTab(page, "Settings", "Settings | FiloQ Spoolman");
   await page.getByLabel("Auto-navigate").click();
 
   await expect(page.getByText(/Scans from any reader/)).toBeVisible();
@@ -372,9 +372,9 @@ test("a tag linked to a filament opens that filament when scanned", async ({ pag
   await expect(dialog).toBeHidden();
   await expect(tagsSection(inspector).getByText(uid, { exact: true })).toBeVisible();
 
-  await navTab(page, "Settings", "Settings | Spoolman");
+  await navTab(page, "Settings", "Settings | FiloQ Spoolman");
   await page.getByLabel("Auto-navigate").click();
-  await navTab(page, "Library", "Library | Spoolman");
+  await navTab(page, "Library", "Library | FiloQ Spoolman");
 
   await scanUntil(request, uid, async () => {
     await expect(page).toHaveURL(new RegExp(`sel=filament(:|%3A)${filament.id}`), { timeout: 1500 });

@@ -10,10 +10,10 @@ import { navTab, openApp } from "./helpers";
 
 // Navigation destinations in click order, ending back on the Library.
 const destinations: { label: string; title: string }[] = [
-  { label: "Dashboard", title: "Dashboard | Spoolman" },
-  { label: "Labels", title: "Labels | Spoolman" },
-  { label: "Settings", title: "Settings | Spoolman" },
-  { label: "Library", title: "Library | Spoolman" },
+  { label: "Dashboard", title: "Dashboard | FiloQ Spoolman" },
+  { label: "Labels", title: "Labels | FiloQ Spoolman" },
+  { label: "Settings", title: "Settings | FiloQ Spoolman" },
+  { label: "Library", title: "Library | FiloQ Spoolman" },
 ];
 
 test("navigate through every page via the top bar", async ({ page }) => {

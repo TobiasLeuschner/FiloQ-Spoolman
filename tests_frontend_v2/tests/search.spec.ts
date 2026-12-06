@@ -165,8 +165,8 @@ test("grouping the library by location and by manufacturer", async ({ page }) =>
     // grouping comes back from the browser's remembered view instead (#1036).
     // The filters deliberately do not come back: they hide spools, and one
     // silently restored later reads as missing data rather than as a preference.
-    await navTab(page, "Settings", "Settings | Spoolman");
-    await navTab(page, "Library", "Library | Spoolman");
+    await navTab(page, "Settings", "Settings | FiloQ Spoolman");
+    await navTab(page, "Library", "Library | FiloQ Spoolman");
 
     await expect(onlyVisible(page.getByRole("button", { name: /^Group:\s*Manufacturer/ }))).toBeVisible();
     await expect(page.getByRole("button", { name: `Location: ${first.locationName}` })).toHaveCount(0);

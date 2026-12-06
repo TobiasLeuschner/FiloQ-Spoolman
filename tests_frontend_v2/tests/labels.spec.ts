@@ -31,7 +31,7 @@ test.afterAll(async ({ browser }) => {
   try {
     await page.addInitScript(() => window.localStorage.setItem("PARAGLIDE_LOCALE", "en"));
     await openApp(page);
-    await navTab(page, "Labels", "Labels | Spoolman");
+    await navTab(page, "Labels", "Labels | FiloQ Spoolman");
 
     const select = page.getByLabel("Select label design");
     if ((await select.locator(`option:text-is("${designName}")`).count()) === 0) return;
@@ -52,7 +52,7 @@ test("create a label design and persist it to the server", async ({ page }) => {
   // happen to have left in the database.
   await createSpoolViaModal(page, spool);
 
-  await navTab(page, "Labels", "Labels | Spoolman");
+  await navTab(page, "Labels", "Labels | FiloQ Spoolman");
 
   await test.step("create and name a design", async () => {
     await page.getByRole("button", { name: "New", exact: true }).click();
@@ -81,7 +81,7 @@ test("create a label design and persist it to the server", async ({ page }) => {
 
 test("render a label for a real spool and download it as a PNG and an AML file", async ({ page }) => {
   await openApp(page);
-  await navTab(page, "Labels", "Labels | Spoolman");
+  await navTab(page, "Labels", "Labels | FiloQ Spoolman");
 
   await page.getByLabel("Select label design").selectOption({ label: designName });
   await page.getByRole("button", { name: "Print", exact: true }).click();
@@ -156,7 +156,7 @@ test("the label designer and print panel render without console errors", async (
   page.on("pageerror", (err) => consoleErrors.push(`${page.url()}: ${err.message}`));
 
   await openApp(page);
-  await navTab(page, "Labels", "Labels | Spoolman");
+  await navTab(page, "Labels", "Labels | FiloQ Spoolman");
   await page.getByLabel("Select label design").selectOption({ label: designName });
 
   // The designer mounts a Konva stage; a broken canvas layer shows up here and
@@ -193,7 +193,7 @@ test("filament printing preserves page selections across backend searches", asyn
     await route.fulfill({ json: { filaments: [{ filament: filaments[1100], match_field: "comment" }] } });
   });
   await openApp(page);
-  await navTab(page, "Labels", "Labels | Spoolman");
+  await navTab(page, "Labels", "Labels | FiloQ Spoolman");
   await page.getByLabel("Select label design").selectOption({ label: designName });
   await page.getByRole("button", { name: "Filament", exact: true }).click();
   await page.getByRole("button", { name: "Print", exact: true }).click();

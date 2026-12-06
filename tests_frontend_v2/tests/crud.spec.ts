@@ -46,7 +46,7 @@ test("create a manufacturer, filament and spool through the add-spool modal", as
   await test.step("see the spool's location on the dashboard", async () => {
     // The dashboard groups by location out of the box, so the new location is a card
     // of its own — this is the page the old Locations one became.
-    await navTab(page, "Dashboard", "Dashboard | Spoolman");
+    await navTab(page, "Dashboard", "Dashboard | FiloQ Spoolman");
     await expect(page.getByText(locationName, { exact: true })).toBeVisible();
   });
 });
@@ -128,7 +128,7 @@ test("a filament's extra fields can be filled in while creating it", async ({ pa
 
   try {
     await test.step("define a filament text field", async () => {
-      await navTab(page, "Settings", "Settings | Spoolman");
+      await navTab(page, "Settings", "Settings | FiloQ Spoolman");
       // The manager opens on the spool tab; each entity has its own field list.
       await page.locator(".tabs").getByRole("button", { name: "Filament", exact: true }).click();
       await page.getByRole("button", { name: "Add Filament field" }).click();
@@ -139,7 +139,7 @@ test("a filament's extra fields can be filled in while creating it", async ({ pa
     });
 
     await test.step("fill it in on the new-filament form", async () => {
-      await navTab(page, "Library", "Library | Spoolman");
+      await navTab(page, "Library", "Library | FiloQ Spoolman");
       await createSpoolViaModal(page, {
         vendorName,
         filamentName,
@@ -159,7 +159,7 @@ test("a filament's extra fields can be filled in while creating it", async ({ pa
   } finally {
     // Field definitions are instance-wide, so this one has to go whatever happened
     // above — otherwise every later spec sees an extra section in the modal.
-    await navTab(page, "Settings", "Settings | Spoolman");
+    await navTab(page, "Settings", "Settings | FiloQ Spoolman");
     await page.locator(".tabs").getByRole("button", { name: "Filament", exact: true }).click();
     page.once("dialog", (dialog) => dialog.accept());
     await page
