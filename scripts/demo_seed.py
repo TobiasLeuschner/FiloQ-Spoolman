@@ -245,7 +245,7 @@ INVENTORY: list[FilamentSpec] = [
         ],
     ),
     FilamentSpec(
-        "prusament_asa_lipstickred_800_175_p",
+        "prusament_asa_lipstickred_850_175_p",
         drying_temp=80,
         spools=[
             SpoolSpec(
@@ -292,7 +292,7 @@ INVENTORY: list[FilamentSpec] = [
         ],
     ),
     FilamentSpec(
-        "esun_pla_pla-basicaqua_1000_175_c",
+        "esun_pla_basicaqua_1000_175_c",
         spools=[
             SpoolSpec(used=0.463, last_used_h=24 * 8, history_h=24 * 40, location="Shelf A", price=17.99),
             SpoolSpec(used=0.995, last_used_h=24 * 55, history_h=24 * 150, location="Shelf C", archived=True),
@@ -339,7 +339,7 @@ INVENTORY: list[FilamentSpec] = [
         ],
     ),
     FilamentSpec(
-        "polymaker_petg_polylitepetgblack_1000_175_c",
+        "polymaker_petg_polyliteblack_1000_175_c",
         drying_temp=65,
         spools=[
             SpoolSpec(
@@ -403,7 +403,7 @@ INVENTORY: list[FilamentSpec] = [
         ],
     ),
     FilamentSpec(
-        "prusament_pc-cf_pcblendcarbonfiberblack_800_175_p",
+        "prusament_pc-cf_blendblack_800_175_p",
         drying_temp=100,
         spools=[
             SpoolSpec(
@@ -433,7 +433,7 @@ INVENTORY: list[FilamentSpec] = [
         ],
     ),
     FilamentSpec(
-        "prusament_pla_galaxyblack_1000_175_p",
+        "prusament_pla_prusagalaxyblack_1000_175_p",
         drying_temp=55,
         spools=[
             SpoolSpec(
