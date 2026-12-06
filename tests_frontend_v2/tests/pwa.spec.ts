@@ -23,7 +23,7 @@ test("the manifest is served and describes an installable app", async ({ request
   expect(response.headers()["content-type"]).toContain("application/manifest+json");
 
   const manifest = await response.json();
-  expect(manifest.name).toBe("Spoolman");
+  expect(manifest.name).toBe("FiloQ Spoolman");
   // The three fields that decide whether the browser offers to install it at all.
   expect(manifest.display).toBe("standalone");
   expect(manifest.start_url).toBeTruthy();
