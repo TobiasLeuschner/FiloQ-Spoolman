@@ -15,8 +15,8 @@ export default defineConfig({
       },
       includeAssets: ["favicon.ico", "favicon.svg", "apple-touch-icon-180x180.png"],
       manifest: {
-        name: "Spoolman",
-        short_name: "Spoolman",
+        name: "FiloQ Spoolman",
+        short_name: "FiloQ Spoolman",
         description: "Keep track of your inventory of 3D-printer filament spools.",
         icons: [
           {
@@ -41,8 +41,8 @@ export default defineConfig({
             purpose: "maskable",
           },
         ],
-        background_color: "#1F1F1F",
-        theme_color: "#DC7734",
+        background_color: "#0E1412",
+        theme_color: "#0E7C6B",
         display: "standalone",
         start_url: "/",
         scope: "/",

@@ -6,10 +6,15 @@
 		size?: number;
 	}
 
-	let { label = 'Spoolman', size = 22 }: Props = $props();
+	let { label = 'FiloQ Spoolman', size = 22 }: Props = $props();
 </script>
 
-<a class="logo" href={resolve('/')} style="font-size:{size < 20 ? 15 : 18}px" aria-label="Spoolman home">
+<a
+	class="logo"
+	href={resolve('/')}
+	style="font-size:{size < 20 ? 15 : 18}px"
+	aria-label="FiloQ Spoolman home"
+>
 	<img class="mark" src={asset('/spoolman.svg')} alt="" width={size} height={size} />
 	{#if label}<span>{label}</span>{/if}
 </a>

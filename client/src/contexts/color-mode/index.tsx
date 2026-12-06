@@ -62,7 +62,7 @@ export const ColorModeContextProvider = ({ children }: PropsWithChildren) => {
         theme={{
           algorithm: mode === "light" ? defaultAlgorithm : darkAlgorithm,
           token: {
-            colorPrimary: "#dc7734",
+            colorPrimary: "#0e7c6b",
           },
         }}
       >

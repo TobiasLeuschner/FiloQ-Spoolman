@@ -1,0 +1,119 @@
+/*
+ * FiloQ Spoolman theme.
+ *
+ * Overrides the upstream design tokens from app.css with the FiloQ palette
+ * (teal #0E7C6B / #085248, filament orange #F58C28, paper #F7F6F1, Inter).
+ * Kept in its own file on purpose: app.css stays identical to upstream, so
+ * merging new Spoolman releases does not conflict with the branding.
+ * Contrast pairs were checked against WCAG AA (4.5:1 for text).
+ */
+
+@font-face {
+	font-family: 'Inter';
+	src:
+		url('./lib/assets/fonts/inter.woff2') format('woff2-variations'),
+		url('./lib/assets/fonts/inter.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+:root {
+	/* Surfaces — teal-tinted near-black, as on filoq.de in dark mode */
+	--bg: #0e1412;
+	--bg-app: #0e1412;
+	--surface: #141c19;
+	--surface-2: #17201d;
+	--surface-raised: #1b2522;
+	--surface-sunken: #0b100e;
+	--input-bg: #0b100e;
+
+	/* Borders */
+	--border: #24302c;
+	--border-soft: #1d2724;
+	--border-strong: #394641;
+	--border-input: #2e3a36;
+	--hairline: rgba(255, 255, 255, 0.05);
+
+	/* Text (on #1b2522: muted 8.8 / dim 7.1 / faint 6.0) */
+	--text: #e7eee9;
+	--text-2: #cdd8d3;
+	--text-muted: #b8c5bf;
+	--text-dim: #a3b1ab;
+	--text-faint: #95a39d;
+
+	/* Accent — FiloQ teal (white on fill: 5.1:1, hover 7.1:1) */
+	--accent: #3fb39d;
+	--accent-hover: #5fcbb5;
+	--accent-fill: #0e7c6b;
+	--accent-fill-hover: #0a6457;
+	--accent-link: #5fcbb5;
+	--accent-link-hover: #7fd6c4;
+	--accent-soft: #7fd6c4;
+	--accent-muted: #4f7d73;
+	--accent-muted-2: #9bb8b0;
+	--accent-wash: rgba(14, 124, 107, 0.2);
+	--accent-wash-soft: rgba(14, 124, 107, 0.08);
+	--accent-border: #24403a;
+
+	/* "Unused" spools get the filament orange */
+	--unused-bg: #2a2119;
+	--unused-border: #4a3a2a;
+	--unused-text: #f6a865;
+
+	/* Controls */
+	--track: #2e3a36;
+	--swatch-border: #2e3a36;
+	--swatch-border-hover: #46534e;
+
+	/* Typography — self-hosted Inter, no requests to Google Fonts */
+	--font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+:root[data-theme='light'] {
+	/* Surfaces — FiloQ paper */
+	--bg: #f2f0e9;
+	--bg-app: #f2f0e9;
+	--surface: #f9f8f3;
+	--surface-2: #f6f5ef;
+	--surface-raised: #fffffd;
+	--surface-sunken: #e4e1d6;
+	--input-bg: #fffffd;
+
+	/* Borders */
+	--border: #d9d6cb;
+	--border-soft: #e4e1d6;
+	--border-strong: #b9b5a8;
+	--border-input: #cfcbbf;
+	--hairline: rgba(15, 26, 23, 0.06);
+
+	/* Text (on #e4e1d6: muted 6.2 / dim 5.3 / faint 4.9) */
+	--text: #0f1a17;
+	--text-2: #33403b;
+	--text-muted: #46534e;
+	--text-dim: #505d58;
+	--text-faint: #55625d;
+
+	/* Accent — teal, darkened for text on paper (4.6:1 on sunken) */
+	--accent: #0b6f60;
+	--accent-hover: #0a6457;
+	--accent-fill: #0e7c6b;
+	--accent-fill-hover: #0a6457;
+	--accent-link: #0a6457;
+	--accent-link-hover: #06372f;
+	--accent-soft: #0a6457;
+	--accent-muted: #3f6f66;
+	--accent-muted-2: #5b7f78;
+	--accent-wash: rgba(14, 124, 107, 0.12);
+	--accent-wash-soft: rgba(14, 124, 107, 0.05);
+	--accent-border: #c5ddd6;
+
+	--unused-bg: #fbeedd;
+	--unused-border: #f1d3b0;
+	--unused-text: #a34b0b;
+
+	--track: #cfcbbf;
+	--swatch-border: #d9d6cb;
+	--swatch-border-hover: #b9b5a8;
+}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '../app.css';
+	import '../filoq-theme.css';
 	import TopBar from '$components/TopBar.svelte';
 	import Footer from '$components/Footer.svelte';
 	import AddSpoolModal from '$components/AddSpoolModal.svelte';

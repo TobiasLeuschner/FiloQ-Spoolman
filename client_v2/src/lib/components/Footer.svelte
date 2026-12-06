@@ -13,32 +13,37 @@
 
 <footer class="footer">
 	<div class="version" title={info?.build_date ?? ''}>
-		Spoolman
+		FiloQ Spoolman
 		{#if info}
 			v{info.version}{#if info.git_commit}<span class="commit"> ({info.git_commit})</span>{/if}
 			{#if info.update_available && info.latest_version}
 				<a
 					class="update"
-					href="https://github.com/Donkie/Spoolman/releases/tag/v{info.latest_version}"
+					href="https://github.com/TobiasLeuschner/FiloQ-Spoolman/releases/tag/v{info.latest_version}"
 					target="_blank"
 					rel="noopener noreferrer">{m['footer.updateAvailable']({ version: info.latest_version })}</a
 				>
 			{/if}
 		{/if}
 		·
-		<a href="https://github.com/Donkie/Spoolman">{m['footer.documentation']()}</a>
+		<a href="https://github.com/TobiasLeuschner/FiloQ-Spoolman">{m['footer.documentation']()}</a>
 		·
-		<a href="https://github.com/Donkie/Spoolman/issues">{m['footer.reportIssue']()}</a>
+		<a href="https://github.com/TobiasLeuschner/FiloQ-Spoolman/issues">{m['footer.reportIssue']()}</a>
 	</div>
 
-	<a class="sponsor" href="https://github.com/sponsors/Donkie" target="_blank" rel="noopener noreferrer">
-		<!-- Octicon heart-fill, inlined so the footer needs no request to github.com. -->
+	<a
+		class="sponsor"
+		href="https://github.com/Donkie/Spoolman"
+		target="_blank"
+		rel="noopener noreferrer"
+		title="FiloQ Spoolman is an unofficial fork of Spoolman by Donkie"
+	>
 		<svg viewBox="0 0 16 16" aria-hidden="true">
 			<path
-				d="m8 14.25.345.666a.75.75 0 0 1-.69 0l-.008-.004-.018-.01a7.152 7.152 0 0 1-.31-.17 22.055 22.055 0 0 1-3.434-2.414C2.045 10.731 0 8.35 0 5.5 0 2.836 2.086 1 4.25 1 5.797 1 7.153 1.802 8 3.02 8.847 1.802 10.203 1 11.75 1 13.914 1 16 2.836 16 5.5c0 2.85-2.045 5.231-3.885 6.818a22.066 22.066 0 0 1-3.744 2.584l-.018.01-.006.003h-.002Z"
+				d="M5 3.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm0 2.122a2.25 2.25 0 1 0-1.5 0v.878A2.25 2.25 0 0 0 5.75 8.5h1.5v2.128a2.251 2.251 0 1 0 1.5 0V8.5h1.5a2.25 2.25 0 0 0 2.25-2.25v-.878a2.25 2.25 0 1 0-1.5 0v.878a.75.75 0 0 1-.75.75h-4.5A.75.75 0 0 1 5 6.25v-.878Zm3.75 7.378a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm3-8.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z"
 			/>
 		</svg>
-		{m.sponsor()}
+		Based on Spoolman
 	</a>
 </footer>
 
@@ -90,7 +95,7 @@
 	.sponsor svg {
 		height: 16px;
 		width: 16px;
-		fill: #db61a2;
+		fill: var(--accent);
 	}
 
 	@media (max-width: 560px) {

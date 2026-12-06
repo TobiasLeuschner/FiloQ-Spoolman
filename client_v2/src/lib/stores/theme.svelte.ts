@@ -11,8 +11,8 @@ const KEY = 'spoolman-v2-theme';
 // Address-bar / mobile status-bar tint, per resolved theme. Kept in sync with
 // the surface backgrounds in app.css and the inline script in app.html.
 const META_COLOR: Record<'light' | 'dark', string> = {
-	dark: '#1f1f1f',
-	light: '#f2f1ee'
+	dark: '#0e1412',
+	light: '#f2f0e9'
 };
 
 function systemPrefersDark(): boolean {

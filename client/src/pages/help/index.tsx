@@ -39,7 +39,9 @@ export const Help = () => {
           filamentCreateLink: <Link to="/filament/create" />,
           spoolCreateLink: <Link to="/spool/create" />,
           vendorCreateLink: <Link to="/vendor/create" />,
-          readmeLink: <Link to="https://github.com/Donkie/Spoolman#integration-status" target="_blank" />,
+          readmeLink: (
+            <Link to="https://github.com/TobiasLeuschner/FiloQ-Spoolman#integration-status" target="_blank" />
+          ),
           itemsHelp: (
             <List
               itemLayout="horizontal"

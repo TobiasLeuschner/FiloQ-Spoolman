@@ -1,11 +1,11 @@
 {
-	"name": "Spoolman",
-	"short_name": "Spoolman",
+	"name": "FiloQ Spoolman",
+	"short_name": "FiloQ Spoolman",
 	"description": "Keep track of your inventory of 3D-printer filament spools.",
 	"lang": "en",
 	"display": "standalone",
-	"background_color": "#1f1f1f",
-	"theme_color": "#dc7734",
+	"background_color": "#0e1412",
+	"theme_color": "#0e7c6b",
 	"start_url": "./",
 	"scope": "./",
 	"icons": [
