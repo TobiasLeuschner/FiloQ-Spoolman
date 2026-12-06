@@ -23,6 +23,14 @@ _Keep track of your inventory of 3D-printer filament spools — in the look of t
   keeping all IDs (see [Moving from Spoolman](#moving-from-spoolman)).
 * The update check and the links in the web client point to this repository.
 
+### FiloQ app
+FiloQ Spoolman has a companion app for iPhone and Android: **FiloQ** shows your spools on the phone,
+scans their QR labels and NFC tags, and books filament usage straight into your FiloQ Spoolman (or any
+Spoolman) instance.
+
+[![Download on the App Store](https://img.shields.io/badge/App%20Store-FiloQ-0E7C6B?logo=apple)](https://apps.apple.com/app/id6832207903)
+[![FiloQ website](https://img.shields.io/badge/filoq.de-Android%20%26%20more-F58C28)](https://www.filoq.de)
+
 Everything else, including the API, the database and all integrations, works like upstream Spoolman.
 With sign-in switched on, integrations such as Moonraker or OctoPrint need an API key (see [Sign-in](#sign-in)).
 
