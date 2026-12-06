@@ -84,6 +84,10 @@ services:
       - TZ=Europe/Berlin
 ```
 
+On **Unraid**, search for *FiloQ Spoolman* in the Apps tab (Community Applications). The template
+lives in [TobiasLeuschner/unraid-templates](https://github.com/TobiasLeuschner/unraid-templates) and keeps
+its data in `/mnt/user/appdata/filoq-spoolman`.
+
 For everything else, the [Installation page of the Spoolman Wiki](https://github.com/Donkie/Spoolman/wiki/Installation) applies.
 
 If the new client misbehaves on your setup, set `SPOOLMAN_LEGACY_CLIENT=TRUE` to go back to
