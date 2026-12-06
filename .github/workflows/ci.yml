@@ -461,6 +461,16 @@ jobs:
           cd tests_frontend_v2
           npx playwright test --project screenshots
 
+      # The same screenshots as a download, so they can be looked at without Argos.
+      - name: Upload client_v2 screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4.4.0
+        with:
+          name: client_v2-screenshots
+          path: tests_frontend_v2/screenshots/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Run client_v2 frontend integration tests
         run: |
           cd tests_frontend_v2

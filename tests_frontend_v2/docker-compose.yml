@@ -49,3 +49,26 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # The screenshots are taken the way FiloQ Spoolman ships: sign-in on, signed in with
+  # the default test login (admin / filoq-test-123), which screenshots.spec.ts sets up
+  # on this fresh instance. Its own SQLite database, so the functional tests on the
+  # service above keep their open API and the screenshots their empty start.
+  spoolman-auth:
+    image: donkie/spoolman:test
+    environment:
+      - SPOOLMAN_AUTH_ENABLED=TRUE
+      - SPOOLMAN_LOGGING_LEVEL=INFO
+      - TZ=Europe/Stockholm
+    ports:
+      - "${SPOOLMAN_AUTH_HOST_PORT:-8002}:8000"
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/v1/health').status==200 else 1)"
+      interval: 2s
+      timeout: 5s
+      retries: 45
+      start_period: 5s

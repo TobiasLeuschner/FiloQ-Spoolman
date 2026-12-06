@@ -242,3 +242,11 @@ export async function addFilter(page: Page, property: string, value: string): Pr
   await onlyVisible(page.getByRole("button", { name: /^Filter$/ })).click();
   await expect(menu).toBeHidden();
 }
+
+/**
+ * The default login of test instances. The screenshots set up their instance with
+ * it, and scripts/demo_seed.py and test-docker use the same pair. Never use it for
+ * a real deployment.
+ */
+export const TEST_USERNAME = "admin";
+export const TEST_PASSWORD = "filoq-test-123";

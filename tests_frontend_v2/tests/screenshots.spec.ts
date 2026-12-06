@@ -1,7 +1,8 @@
 import { argosScreenshot } from "@argos-ci/playwright";
+import { request as playwrightRequest } from "@playwright/test";
 import type { APIRequestContext, Page, Request } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { expectAppShell } from "./helpers";
+import { expectAppShell, TEST_PASSWORD, TEST_USERNAME } from "./helpers";
 
 /**
  * Visual snapshots of the main pages, uploaded to Argos CI (argos-ci.com) which
@@ -14,6 +15,11 @@ import { expectAppShell } from "./helpers";
  *
  * Without CI set the reporter does not upload; the images land in
  * ./screenshots/ for a local look.
+ *
+ * Taken the way FiloQ Spoolman ships: with sign-in on. The instance starts
+ * unclaimed, so the first shot is the setup screen; the owner account is then
+ * created with the default test login, and every later page is shot signed in
+ * as that account.
  */
 
 const VIEWPORTS = [
@@ -24,8 +30,23 @@ const VIEWPORTS = [
 // Fixed timestamps so "last used" style fields never depend on when CI ran.
 const USED_AT = "2025-01-15T12:00:00Z";
 
+// One API context for the whole run: it carries the owner's session cookie, which
+// the pages borrow (see signIn) instead of going through the login form each time.
+let api: APIRequestContext;
+
+async function csrfHeader(): Promise<Record<string, string>> {
+  const { cookies } = await api.storageState();
+  const csrf = cookies.find((c) => c.name === "spoolman_csrf")?.value;
+  return csrf ? { "X-CSRF-Token": csrf } : {};
+}
+
+async function signIn(page: Page): Promise<void> {
+  const { cookies } = await api.storageState();
+  await page.context().addCookies(cookies);
+}
+
 async function post<T = { id: number }>(request: APIRequestContext, path: string, data: object): Promise<T> {
-  const res = await request.post(`/api/v1/${path}`, { data });
+  const res = await request.post(`/api/v1/${path}`, { data, headers: await csrfHeader() });
   expect(res.ok(), `POST ${path}: ${await res.text()}`).toBeTruthy();
   return res.json();
 }
@@ -84,8 +105,29 @@ async function snap(page: Page, name: string): Promise<void> {
 
 test.describe.configure({ mode: "serial" });
 
-test.beforeAll(async ({ request }) => {
-  await seed(request);
+test.beforeAll(async () => {
+  api = await playwrightRequest.newContext({ baseURL: test.info().project.use.baseURL });
+});
+
+test.afterAll(async () => {
+  await api.dispose();
+});
+
+test("screenshot: setup", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Claim this FiloQ Spoolman instance")).toBeVisible();
+  await snap(page, "setup");
+
+  // Claim the instance with the default test login, then seed as its owner.
+  const res = await api.post("/api/v1/auth/setup", { data: { username: TEST_USERNAME, password: TEST_PASSWORD } });
+  expect(res.status(), await res.text()).toBe(201);
+  await seed(api);
+});
+
+test("screenshot: sign-in", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Sign in to FiloQ Spoolman")).toBeVisible();
+  await snap(page, "sign-in");
 });
 
 const PAGES = [
@@ -96,6 +138,8 @@ const PAGES = [
   { path: "/settings", name: "settings" },
   { path: "/filament/show/1", name: "filament detail" },
   { path: "/spool/show/2", name: "spool detail" },
+  { path: "/account", name: "account" },
+  { path: "/migrate", name: "migrate" },
 ];
 
 // The app shell (logo) paints before any data arrives, and Argos only waits for
@@ -126,12 +170,14 @@ async function gotoSettled(page: Page, path: string): Promise<void> {
 
 for (const { path, name } of PAGES) {
   test(`screenshot: ${name}`, async ({ page }) => {
+    await signIn(page);
     await gotoSettled(page, path);
     await snap(page, name);
   });
 }
 
 test("screenshot: filament print picker", async ({ page }) => {
+  await signIn(page);
   // A fixed catalog shows the pager without changing the shared seed.
   await page.route("**/api/v1/filament?*", async (route) => {
     const url = new URL(route.request().url());

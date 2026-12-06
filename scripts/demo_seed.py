@@ -17,6 +17,10 @@ Stdlib only; talks to a running instance over the public API:
 
 Also available as `uv run poe demo-seed <args>`.
 
+FiloQ Spoolman asks for a login by default. The script then signs in with the default test
+login (admin / filoq-test-123, override with --username/--password), and on a fresh instance
+it creates that owner account first. On an instance without sign-in nothing changes.
+
 Only ever point this at a development instance: --purge deletes *all* vendors, filaments
 and spools on the target, not just the ones it created.
 
@@ -31,6 +35,7 @@ setting survives --purge, so a re-seed keeps whatever design you made.
 from __future__ import annotations
 
 import argparse
+import http.cookiejar
 import json
 import sys
 import urllib.error
@@ -63,6 +68,29 @@ class Api:
     def __init__(self, base_url: str, timeout: float = 30.0) -> None:
         self.base = base_url.rstrip("/") + "/api/v1"
         self.timeout = timeout
+        # Holds the session and CSRF cookies once signed in.
+        self.cookies = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.cookies))
+
+    def _csrf(self) -> str | None:
+        return next((c.value for c in self.cookies if c.name == "spoolman_csrf"), None)
+
+    def sign_in(self, username: str, password: str) -> str:
+        """Sign in if the instance enforces it, setting it up first if it is unclaimed."""
+        try:
+            config = self.get("/auth/config")
+        except ApiError as e:
+            if e.status == 404:  # original Spoolman: no sign-in at all
+                return "no sign-in on this instance"
+            raise
+        if not config.get("enabled"):
+            return "sign-in is switched off"
+        creds = {"username": username, "password": password}
+        if config.get("setup_required"):
+            self.post("/auth/setup", creds)
+            return f"set up the instance and signed in as {username}"
+        self.post("/auth/login", creds)
+        return f"signed in as {username}"
 
     def _request(self, method: str, path: str, body: Any = None, params: dict | None = None) -> Any:
         url = self.base + path
@@ -70,12 +98,15 @@ class Api:
             url += "?" + urllib.parse.urlencode(params)
         data = None
         headers = {"Accept": "application/json"}
+        csrf = self._csrf()
+        if csrf and method != "GET":
+            headers["X-CSRF-Token"] = csrf
         if body is not None:
             data = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(url, data=data, headers=headers, method=method)  # noqa: S310
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # noqa: S310
+            with self.opener.open(req, timeout=self.timeout) as resp:
                 raw = resp.read()
         except urllib.error.HTTPError as e:
             raise ApiError(method, path, e.code, e.read().decode(errors="replace")[:500]) from None
@@ -629,15 +660,23 @@ def purge(api: Api) -> None:
 # ---------------------------------------------------------------------------
 
 
+# The default login of test instances. Never use it for a real deployment.
+TEST_USERNAME = "admin"
+TEST_PASSWORD = "filoq-test-123"  # noqa: S105 - a documented test default
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", default=DEFAULT_URL, help=f"Spoolman base URL (default: {DEFAULT_URL})")
     parser.add_argument("--purge", action="store_true", help="Delete all existing data before seeding")
     parser.add_argument("--purge-only", action="store_true", help="Delete all data and exit")
+    parser.add_argument("--username", default=TEST_USERNAME, help=f"Login, if required (default: {TEST_USERNAME})")
+    parser.add_argument("--password", default=TEST_PASSWORD, help="Password, if required (default: the test password)")
     args = parser.parse_args()
 
     api = Api(args.url)
     try:
+        print(api.sign_in(args.username, args.password).capitalize() + ".")
         info = api.get("/info")
     except RuntimeError as e:
         print(f"error: {e}", file=sys.stderr)

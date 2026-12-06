@@ -11,6 +11,9 @@ import { defineConfig, devices } from "@playwright/test";
  * so both stacks can be up at the same time locally.
  */
 const baseURL = process.env.SPOOLMAN_BASE_URL ?? "http://localhost:8001";
+// The screenshots run against a second instance with sign-in switched on, as
+// FiloQ Spoolman ships (see docker-compose.yml).
+const screenshotsURL = process.env.SPOOLMAN_SCREENSHOTS_URL ?? "http://localhost:8002";
 
 export default defineConfig({
   testDir: "./tests",
@@ -46,6 +49,7 @@ export default defineConfig({
       testMatch: "screenshots.spec.ts",
       use: {
         ...devices["Desktop Chrome"],
+        baseURL: screenshotsURL,
         // Argos-recommended flags for stable font rendering across runs.
         launchOptions: { args: ["--disable-lcd-text", "--font-render-hinting=none"] },
       },
