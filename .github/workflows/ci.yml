@@ -306,6 +306,9 @@ jobs:
         run: |
           docker load --input /tmp/spoolman-image/spoolman.tar
           docker load --input /tmp/spoolman-tester-image/spoolman-tester.tar
+          # The test compose files are kept as upstream (donkie/...), so alias the fork's images.
+          docker tag ${{ env.GHCR_IMAGE }}:test donkie/spoolman:test
+          docker tag ${{ env.GHCR_IMAGE }}-tester:latest donkie/spoolman-tester:latest
 
       - name: Perform integration tests
         uses: hoverkraft-tech/compose-action@v2.0.1
@@ -330,7 +333,10 @@ jobs:
           path: /tmp/spoolman-image
 
       - name: Load built image
-        run: docker load --input /tmp/spoolman-image/spoolman.tar
+        # The test compose files are kept as upstream (donkie/...), so alias the fork's image.
+        run: |
+          docker load --input /tmp/spoolman-image/spoolman.tar
+          docker tag ${{ env.GHCR_IMAGE }}:test donkie/spoolman:test
 
       - name: Install node
         uses: actions/setup-node@v4.0.3
@@ -387,7 +393,10 @@ jobs:
           path: /tmp/spoolman-image
 
       - name: Load built image
-        run: docker load --input /tmp/spoolman-image/spoolman.tar
+        # The test compose files are kept as upstream (donkie/...), so alias the fork's image.
+        run: |
+          docker load --input /tmp/spoolman-image/spoolman.tar
+          docker tag ${{ env.GHCR_IMAGE }}:test donkie/spoolman:test
 
       - name: Install node
         uses: actions/setup-node@v4.0.3
