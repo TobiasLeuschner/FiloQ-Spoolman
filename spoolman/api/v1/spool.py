@@ -24,6 +24,8 @@ from spoolman.api.v1.models import (
     extra_fields_request_description,
 )
 from spoolman.api.v1.tag import TagLinkParameters
+from spoolman.auth.dependencies import require_level, ws_authenticated
+from spoolman.auth.levels import Level
 
 # Aliased: `tag` is taken by the find endpoint's query parameter, whose name is API surface.
 from spoolman.database import spool
@@ -193,6 +195,7 @@ class SpoolMeasureParameters(BaseModel):
         200: {"model": list[Spool]},
         299: {"model": SpoolEvent, "description": "Websocket message"},
     },
+    dependencies=[Depends(require_level(Level.READ))],
 )
 async def find(
     *,
@@ -428,10 +431,10 @@ async def find(
     "",
     name="Listen to spool changes",
 )
+@ws_authenticated(Level.READ)
 async def notify_any(
     websocket: WebSocket,
 ) -> None:
-    await websocket.accept()
     websocket_manager.connect(("spool",), websocket)
     try:
         while True:
@@ -459,6 +462,7 @@ async def notify_any(
         200: {"model": list[SpoolGroup]},
         400: {"model": Message},
     },
+    dependencies=[Depends(require_level(Level.READ))],
 )
 async def find_groups(
     *,
@@ -685,6 +689,7 @@ class RenameFieldValueResult(BaseModel):
     ),
     response_model_exclude_none=True,
     responses={200: {"model": RenameFieldValueResult}, 400: {"model": Message}},
+    dependencies=[Depends(require_level(Level.EDIT))],
 )
 async def rename_field_value(
     *,
@@ -725,6 +730,7 @@ async def rename_field_value(
     ),
     response_model_exclude_none=True,
     responses={404: {"model": Message}, 299: {"model": SpoolEvent, "description": "Websocket message"}},
+    dependencies=[Depends(require_level(Level.READ))],
 )
 async def get(
     db: Annotated[AsyncSession, Depends(get_db_session)],
@@ -738,11 +744,11 @@ async def get(
     "/{spool_id}",
     name="Listen to spool changes",
 )
+@ws_authenticated(Level.READ)
 async def notify(
     websocket: WebSocket,
     spool_id: int,
 ) -> None:
-    await websocket.accept()
     websocket_manager.connect(("spool", str(spool_id)), websocket)
     try:
         while True:
@@ -766,6 +772,7 @@ async def notify(
     responses={
         400: {"model": Message},
     },
+    dependencies=[Depends(require_level(Level.MANAGE))],
 )
 async def create(  # noqa: ANN201
     db: Annotated[AsyncSession, Depends(get_db_session)],
@@ -825,6 +832,7 @@ async def create(  # noqa: ANN201
         400: {"model": Message},
         404: {"model": Message},
     },
+    dependencies=[Depends(require_level(Level.EDIT))],
 )
 async def update(  # noqa: ANN201
     db: Annotated[AsyncSession, Depends(get_db_session)],
@@ -867,6 +875,7 @@ async def update(  # noqa: ANN201
     name="Delete spool",
     description="Delete a spool.",
     responses={404: {"model": Message}},
+    dependencies=[Depends(require_level(Level.MANAGE))],
 )
 async def delete(
     db: Annotated[AsyncSession, Depends(get_db_session)],
@@ -894,6 +903,7 @@ async def delete(
         404: {"model": Message},
         409: {"model": TagConflictMessage},
     },
+    dependencies=[Depends(require_level(Level.EDIT))],
 )
 async def link_tag(  # noqa: ANN201
     db: Annotated[AsyncSession, Depends(get_db_session)],
@@ -922,6 +932,7 @@ async def link_tag(  # noqa: ANN201
     ),
     status_code=204,
     responses={400: {"model": Message}, 404: {"model": Message}},
+    dependencies=[Depends(require_level(Level.EDIT))],
 )
 async def unlink_tag(
     db: Annotated[AsyncSession, Depends(get_db_session)],
@@ -954,6 +965,7 @@ async def unlink_tag(
         400: {"model": Message},
         404: {"model": Message},
     },
+    dependencies=[Depends(require_level(Level.EDIT))],
 )
 async def use(  # noqa: ANN201
     db: Annotated[AsyncSession, Depends(get_db_session)],
@@ -990,6 +1002,7 @@ async def use(  # noqa: ANN201
         400: {"model": Message},
         404: {"model": Message},
     },
+    dependencies=[Depends(require_level(Level.EDIT))],
 )
 async def measure(  # noqa: ANN201
     db: Annotated[AsyncSession, Depends(get_db_session)],

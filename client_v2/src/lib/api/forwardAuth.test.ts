@@ -21,7 +21,7 @@ function fakeStorage(): Storage {
 
 async function load() {
 	vi.resetModules();
-	return (await import('./auth')).recoverFromUnauthorized;
+	return (await import('./forwardAuth')).recoverFromUnauthorized;
 }
 
 let reload: ReturnType<typeof vi.fn>;

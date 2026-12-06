@@ -34,3 +34,11 @@ class TagConflictError(Exception):
         super().__init__(message)
         self.spool_id = spool_id
         self.filament_id = filament_id
+
+
+class AuthenticationRequiredError(Exception):
+    """No usable credential was presented. Mapped to HTTP 401."""
+
+
+class PermissionDeniedError(Exception):
+    """A credential was presented but does not permit the operation. Mapped to HTTP 403."""

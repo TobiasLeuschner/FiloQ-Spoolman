@@ -3,6 +3,8 @@ services:
   spoolman:
     image: donkie/spoolman:test
     environment:
+      # FiloQ Spoolman asks for a login by default; these tests cover the open API.
+      - SPOOLMAN_AUTH_ENABLED=FALSE
       - SPOOLMAN_LOGGING_LEVEL=INFO
       # The host guard refuses public domain names it was not told about; the security
       # tests need one that is allowed as well as one that is not.

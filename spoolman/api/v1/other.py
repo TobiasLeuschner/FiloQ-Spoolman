@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field, RootModel, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.api.v1.models import Location, Message, extra_fields_request_description
+from spoolman.auth.dependencies import require_level
+from spoolman.auth.levels import Level
 from spoolman.database import filament, spool
 from spoolman.database import location as db_location
 from spoolman.database.database import get_db_session
@@ -43,6 +45,7 @@ router = APIRouter(
             },
         },
     },
+    dependencies=[Depends(require_level(Level.READ))],
 )
 async def find_materials(
     *,
@@ -69,6 +72,7 @@ async def find_materials(
             },
         },
     },
+    dependencies=[Depends(require_level(Level.READ))],
 )
 async def find_article_numbers(
     *,
@@ -95,6 +99,7 @@ async def find_article_numbers(
             },
         },
     },
+    dependencies=[Depends(require_level(Level.READ))],
 )
 async def find_lot_numbers(
     *,
@@ -128,6 +133,7 @@ async def find_lot_numbers(
             },
         },
     },
+    dependencies=[Depends(require_level(Level.READ))],
 )
 async def find_locations(
     *,
@@ -158,6 +164,7 @@ async def find_locations(
         "one without any values is returned with an empty extra map."
     ),
     response_model_exclude_none=True,
+    dependencies=[Depends(require_level(Level.READ))],
 )
 async def get_location(
     location: str,
@@ -192,6 +199,7 @@ class RenameLocationBody(BaseModel):
     response_model_exclude_none=True,
     response_model=RootModel[str],
     responses={400: {"model": Message}},
+    dependencies=[Depends(require_level(Level.EDIT))],
 )
 async def rename_location(
     location: str,

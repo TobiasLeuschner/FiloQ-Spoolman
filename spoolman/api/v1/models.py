@@ -1,11 +1,14 @@
 """Pydantic data models for typing the FastAPI request/responses."""
 
+import json
 from datetime import datetime, timezone
 from enum import Enum
 from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import BaseModel, Field, PlainSerializer
 
+from spoolman.auth import apikey
+from spoolman.auth.levels import parse_level
 from spoolman.database import models
 from spoolman.math import length_from_weight
 from spoolman.settings import SettingDefinition, SettingType
@@ -959,3 +962,281 @@ class TagScanEvent(Event):
 
     payload: TagScan = Field(description="The scan.")
     resource: Literal["tag_scan"] = Field(description="Resource type.")
+
+
+#
+# Authentication.
+#
+# These describe the /auth endpoints. They are additive: nothing above changes shape,
+# and none of this is reachable in a meaningful way unless SPOOLMAN_AUTH_ENABLED is set.
+#
+
+# Short enough to stay usable for a homelab instance, long enough that the lockout in
+# spoolman/database/auth_user.py is the binding constraint rather than the search space.
+MIN_PASSWORD_LENGTH = 10
+MAX_PASSWORD_LENGTH = 1024
+MAX_USERNAME_LENGTH = 64
+MAX_DISPLAY_NAME_LENGTH = 128
+
+
+class AuthOidcConfig(BaseModel):
+    """OIDC provider advertisement. Phase 3; always absent for now."""
+
+    enabled: bool = Field(default=False, description="Whether an OIDC provider is configured.")
+    name: str | None = Field(default=None, description="Display name for the sign-in button.")
+
+
+class AuthConfig(BaseModel):
+    """What a client needs to know before anyone has signed in."""
+
+    enabled: bool = Field(description="Whether authentication is enforced on this instance.")
+    setup_required: bool = Field(
+        description="Whether this instance is unclaimed. When true, anyone may claim ownership.",
+    )
+    anonymous_read: bool = Field(description="Whether unauthenticated clients may read.")
+    oidc: AuthOidcConfig = Field(default_factory=AuthOidcConfig, description="OIDC provider info.")
+    mtls: bool = Field(default=False, description="Whether client certificates are accepted. Phase 5.")
+
+
+class AuthUserInfo(BaseModel):
+    """A user account, as shown to itself or an administrator."""
+
+    id: int = Field(description="Unique internal ID of this user.")
+    username: str = Field(description="Username, stored lowercased.")
+    display_name: str | None = Field(default=None, description="Friendly name, if set.")
+    level: str = Field(description="Permission level: read, edit or manage.", examples=["edit"])
+    is_admin: bool = Field(description="Whether this user administers other users.")
+    is_owner: bool = Field(description="Whether this user owns the instance.")
+    is_active: bool = Field(default=True, description="Whether the account may sign in at all.")
+    must_change_password: bool = Field(description="Whether a password change is required.")
+
+    @staticmethod
+    def from_db(user: models.AuthUser) -> "AuthUserInfo":
+        """Create a Pydantic user object from a database user object."""
+        return AuthUserInfo(
+            id=user.id,
+            username=user.username,
+            display_name=user.display_name,
+            level=user.level,
+            is_admin=user.is_admin,
+            is_owner=user.is_owner,
+            is_active=user.is_active,
+            must_change_password=user.must_change_password,
+        )
+
+
+class AuthSessionInfo(BaseModel):
+    """The caller's current standing.
+
+    Always answers rather than rejecting, so a signed-out client can tell "no session"
+    apart from "server unreachable" without treating a 401 as an error.
+    """
+
+    authenticated: bool = Field(description="Whether a user is signed in.")
+    anonymous: bool = Field(description="Whether access comes from the anonymous-read setting.")
+    level: str = Field(description="Effective permission level. 'manage' when auth is disabled.")
+    is_admin: bool = Field(description="Whether the caller administers other users.")
+    is_owner: bool = Field(description="Whether the caller owns the instance.")
+    user: AuthUserInfo | None = Field(default=None, description="The signed-in user, if any.")
+
+
+class LoginRequest(BaseModel):
+    """Credentials for a sign-in attempt."""
+
+    username: str = Field(min_length=1, max_length=MAX_USERNAME_LENGTH, description="Username.")
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH, description="Password.")
+    remember: bool = Field(default=False, description="Whether the session should outlive the browser session.")
+
+
+class SetupRequest(BaseModel):
+    """The owner account to create when claiming an unclaimed instance."""
+
+    username: str = Field(min_length=1, max_length=MAX_USERNAME_LENGTH, description="Username for the owner.")
+    password: str = Field(
+        min_length=MIN_PASSWORD_LENGTH,
+        max_length=MAX_PASSWORD_LENGTH,
+        description="Password for the owner.",
+    )
+    display_name: str | None = Field(default=None, max_length=MAX_DISPLAY_NAME_LENGTH, description="Friendly name.")
+
+
+class PasswordChangeRequest(BaseModel):
+    """A request to replace one's own password."""
+
+    current_password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH, description="The current password.")
+    new_password: str = Field(
+        min_length=MIN_PASSWORD_LENGTH,
+        max_length=MAX_PASSWORD_LENGTH,
+        description="The new password.",
+    )
+
+
+#
+# Authentication, phase 2: API keys, user administration and the audit log.
+#
+
+MAX_KEY_NAME_LENGTH = 64
+MAX_AUDIT_EVENT_LENGTH = 64
+
+# The longest an API key may be issued for. Mirrors
+# spoolman.database.auth_api_key.MAX_EXPIRY_DAYS; validated here so a bad value is a 422
+# from the schema rather than a database error.
+MAX_KEY_EXPIRY_DAYS = 3650
+
+
+class AuthApiKeyInfo(BaseModel):
+    """An API key, as shown to its owner.
+
+    Never carries the secret. The complete key exists in a readable form exactly once,
+    in the response to the request that created it.
+    """
+
+    id: int = Field(description="Unique internal ID of this key.")
+    name: str = Field(description="The label its owner gave it.")
+    level: str = Field(description="Permission level the key was issued with.", examples=["edit"])
+    effective_level: str = Field(
+        description="What the key can actually do right now, after capping against its owner's level.",
+        examples=["read"],
+    )
+    prefix: str = Field(description="The public half of the key, enough to recognise it in a log.")
+    created: SpoolmanDateTime = Field(description="When the key was issued.")
+    expires: SpoolmanDateTime | None = Field(default=None, description="When the key stops working, if ever.")
+    last_used: SpoolmanDateTime | None = Field(
+        default=None,
+        description="When the key was last accepted. Updated at most once every few minutes.",
+    )
+    revoked: bool = Field(description="Whether the key has been withdrawn.")
+    expired: bool = Field(description="Whether the key's expiry has passed.")
+
+    @staticmethod
+    def from_db(key: models.AuthApiKey, owner_level: str) -> "AuthApiKeyInfo":
+        """Create a Pydantic API key object from a database API key object."""
+        return AuthApiKeyInfo(
+            id=key.id,
+            name=key.name,
+            level=key.level,
+            effective_level=str(apikey.effective_level(parse_level(key.level), parse_level(owner_level))),
+            prefix=key.prefix,
+            created=key.created,
+            expires=key.expires,
+            last_used=key.last_used,
+            revoked=key.revoked,
+            expired=key.expires is not None and key.expires <= datetime.utcnow(),
+        )
+
+
+class AuthApiKeyCreated(BaseModel):
+    """A newly issued API key, including the secret."""
+
+    key: str = Field(description="The complete key. Shown once and never again; store it now.")
+    info: AuthApiKeyInfo = Field(description="The key's metadata, as it will appear in listings.")
+
+
+class ApiKeyCreateRequest(BaseModel):
+    """A request to issue an API key."""
+
+    name: str = Field(min_length=1, max_length=MAX_KEY_NAME_LENGTH, description="A label, to tell keys apart.")
+    level: str = Field(
+        description="Permission level to issue at. May not exceed the creator's own level.",
+        examples=["edit"],
+    )
+    expires_days: int | None = Field(
+        default=None,
+        ge=1,
+        le=MAX_KEY_EXPIRY_DAYS,
+        description="How many days the key should live for. Omit for a key that never expires.",
+    )
+
+
+class AuthUserCreateRequest(BaseModel):
+    """An account for an administrator to create."""
+
+    username: str = Field(min_length=1, max_length=MAX_USERNAME_LENGTH, description="Username, stored lowercased.")
+    password: str | None = Field(
+        default=None,
+        min_length=MIN_PASSWORD_LENGTH,
+        max_length=MAX_PASSWORD_LENGTH,
+        description="Initial password. Omit to have one generated and returned once.",
+    )
+    display_name: str | None = Field(default=None, max_length=MAX_DISPLAY_NAME_LENGTH, description="Friendly name.")
+    level: str = Field(default="read", description="Permission level to grant.", examples=["edit"])
+    is_admin: bool = Field(default=False, description="Whether the account administers other users.")
+    must_change_password: bool = Field(
+        default=True,
+        description="Whether the user must choose a new password at next sign-in.",
+    )
+
+
+class AuthUserUpdateRequest(BaseModel):
+    """Changes to an existing account. Omitted fields are left alone."""
+
+    display_name: str | None = Field(default=None, max_length=MAX_DISPLAY_NAME_LENGTH, description="Friendly name.")
+    level: str | None = Field(default=None, description="Permission level to grant.", examples=["manage"])
+    is_admin: bool | None = Field(default=None, description="Whether the account administers other users.")
+    is_active: bool | None = Field(default=None, description="Whether the account may sign in at all.")
+
+
+class AuthPasswordResetRequest(BaseModel):
+    """An administrator's replacement of somebody else's password."""
+
+    password: str | None = Field(
+        default=None,
+        min_length=MIN_PASSWORD_LENGTH,
+        max_length=MAX_PASSWORD_LENGTH,
+        description="The new password. Omit to have one generated and returned once.",
+    )
+    must_change_password: bool = Field(
+        default=True,
+        description="Whether the user must choose a new password at next sign-in.",
+    )
+
+
+class AuthUserCreated(BaseModel):
+    """A newly created account, with its password if one was generated."""
+
+    user: AuthUserInfo = Field(description="The account.")
+    password: str | None = Field(
+        default=None,
+        description="The generated password, present only when the caller did not supply one. Shown once.",
+    )
+
+
+class AuthAuditEntry(BaseModel):
+    """One line of the audit trail."""
+
+    id: int = Field(description="Unique internal ID of this entry.")
+    date: SpoolmanDateTime = Field(description="When it happened, in UTC.")
+    event: str = Field(description="What happened.", examples=["login.success"])
+    actor_user_id: int | None = Field(default=None, description="Which account acted, if it still exists.")
+    actor_username: str | None = Field(default=None, description="That account's username, resolved for display.")
+    actor_kind: str = Field(description="How the actor was authenticated.", examples=["user"])
+    target: str | None = Field(default=None, description="What was acted on.")
+    ip: str | None = Field(default=None, description="Where the request came from.")
+    user_agent: str | None = Field(default=None, description="What the request identified itself as.")
+    detail: dict | None = Field(default=None, description="Anything else worth keeping.")
+
+    @staticmethod
+    def from_db(entry: models.AuthAuditLog, actor_username: str | None = None) -> "AuthAuditEntry":
+        """Create a Pydantic audit entry from a database audit entry."""
+        detail = None
+        if entry.detail:
+            try:
+                parsed = json.loads(entry.detail)
+            except ValueError:
+                # A row written by a future version, or corrupted. Showing the raw text
+                # beats dropping the entry: the point of an audit log is that entries do
+                # not silently vanish.
+                parsed = {"raw": entry.detail}
+            detail = parsed if isinstance(parsed, dict) else {"value": parsed}
+        return AuthAuditEntry(
+            id=entry.id,
+            date=entry.date,
+            event=entry.event,
+            actor_user_id=entry.actor_user_id,
+            actor_username=actor_username,
+            actor_kind=entry.actor_kind,
+            target=entry.target,
+            ip=entry.ip,
+            user_agent=entry.user_agent,
+            detail=detail,
+        )

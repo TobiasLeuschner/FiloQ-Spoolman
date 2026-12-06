@@ -1,12 +1,13 @@
 """Main entrypoint to the server."""
 
+import hmac
 import logging
 import subprocess
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import PlainTextResponse, RedirectResponse, Response
@@ -15,6 +16,8 @@ from scheduler.asyncio.scheduler import Scheduler
 
 from spoolman import env, externaldb, security, update_check
 from spoolman.api.v1.router import app as v1_app
+from spoolman.auth import audit, secret
+from spoolman.auth.levels import Level
 from spoolman.client import SinglePageApplication, render_config_js
 from spoolman.database import database
 from spoolman.prometheus.metrics import registry
@@ -57,6 +60,54 @@ app.add_middleware(GZipMiddleware)
 app.mount(env.get_base_path() + "/api/v1", v1_app)
 
 
+async def metrics_access_permitted(request: Request) -> bool:
+    """Check whether a caller may read the metrics endpoint.
+
+    Metrics stay public while authentication is off, so existing Prometheus scrape
+    configs keep working untouched. With authentication on, a caller needs either the
+    shared SPOOLMAN_METRICS_TOKEN or an API key, unless the operator opts back out with
+    SPOOLMAN_METRICS_PUBLIC.
+
+    Both, rather than one or the other. The shared token is a deployment-level secret
+    that needs no database and no account, which is what an operator scraping their own
+    instance wants and what survives the database being down. An API key is attributable
+    and revocable through the interface, which is what you want when the scraper belongs
+    to somebody else. Neither is checked before the other for any security reason; the
+    token is simply free to check.
+
+    Only API keys are accepted, not session cookies, so that a signed-in browser tab
+    does not silently make the endpoint readable. See
+    :func:`spoolman.auth.dependencies.api_key_principal`.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        bool: Whether to serve the metrics.
+
+    """
+    if not env.is_auth_enabled() or env.is_metrics_public():
+        return True
+
+    presented = request.headers.get("x-api-key", "")
+    if not presented:
+        authorization = request.headers.get("authorization", "")
+        scheme, _, value = authorization.partition(" ")
+        if scheme.lower() == "bearer":
+            presented = value.strip()
+    if not presented:
+        return False
+
+    expected = env.get_metrics_token()
+    if expected and hmac.compare_digest(presented, expected):
+        return True
+
+    from spoolman.auth.dependencies import api_key_principal  # noqa: PLC0415
+
+    principal = await api_key_principal(request)
+    return principal is not None and principal.covers(Level.READ)
+
+
 # WA for prometheus /metrics bind with SinglePageApp at root
 @app.get(
     env.get_base_path() + "/metrics",
@@ -66,9 +117,11 @@ app.mount(env.get_base_path() + "/api/v1", v1_app)
         "Get app metrics for prometheusIf enabled SPOOLMAN_METRICS_ENABLED returned metrics by Spools and Filaments"
     ),
 )
-def get_metrics() -> bytes:
+async def get_metrics(request: Request) -> Response:
     """Return prometheus metrics."""
-    return generate_latest(registry)
+    if not await metrics_access_permitted(request):
+        return PlainTextResponse("Unauthorized", status_code=401)
+    return PlainTextResponse(generate_latest(registry))
 
 
 base_path = env.get_base_path()
@@ -143,10 +196,19 @@ def add_trusted_host_middleware() -> None:
 
 def add_cors_middleware() -> None:
     """Add CORS middleware to the FastAPI app based on environment settings."""
-    origins = []
+    origins: list[str] = []
+    origin_regex: str | None = None
     if env.is_debug_mode():
-        logger.warning("Running in debug mode, allowing all origins.")
-        origins = ["*"]
+        # Reflect whatever Origin asked, rather than sending a literal "*".
+        #
+        # allow_credentials=True below makes Starlette emit "*" verbatim, and browsers
+        # reject that outright for any request carrying credentials. Nothing noticed
+        # while the API was anonymous, but it silently breaks cookie-authenticated
+        # requests from the Vite dev server on port 5174 to the backend on 8000, which
+        # is the whole point of debug mode. Echoing the origin is what the wildcard was
+        # already trying to express.
+        logger.warning("Running in debug mode, reflecting all origins.")
+        origin_regex = ".*"
     elif env.is_cors_defined():
         cors_origins = env.get_cors_origin()
         if cors_origins:
@@ -159,7 +221,7 @@ def add_cors_middleware() -> None:
                 env.get_cors_origin_raw(),
             )
 
-    if not origins:
+    if not origins and origin_regex is None:
         return
 
     # Starlette resolves allow_origins=["*"] with allow_credentials=True by echoing the caller's
@@ -174,6 +236,7 @@ def add_cors_middleware() -> None:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
+        allow_origin_regex=origin_regex,
         allow_credentials=allow_credentials,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -187,6 +250,43 @@ def add_cors_middleware() -> None:
 add_trusted_origin_middleware()
 add_trusted_host_middleware()
 add_cors_middleware()
+
+
+def log_auth_status() -> None:
+    """Report the authentication configuration, and warn about combinations that surprise."""
+    if not env.is_auth_enabled():
+        logger.warning(
+            "Authentication is off (SPOOLMAN_AUTH_ENABLED=FALSE): anyone who can reach this "
+            "port can read and change everything.",
+        )
+        return
+
+    from collections import Counter  # noqa: PLC0415
+
+    from spoolman.api.v1.router import ROUTE_LEVELS  # noqa: PLC0415
+
+    counts = Counter(str(level) for level in ROUTE_LEVELS.values())
+    logger.info(
+        "Authentication is enabled. %d API routes are gated (read: %d, edit: %d, manage: %d).",
+        len(ROUTE_LEVELS),
+        counts.get("read", 0),
+        counts.get("edit", 0),
+        counts.get("manage", 0),
+    )
+
+    if env.is_legacy_client_enabled():
+        # The React client has no sign-in screen and no cookie or CSRF handling, so it
+        # will fail every request with no way for the user to authenticate.
+        logger.warning(
+            "SPOOLMAN_LEGACY_CLIENT is set together with authentication. The legacy client "
+            "does not support signing in and will not work. Unset one of the two.",
+        )
+
+    if env.is_metrics_enabled() and not env.is_metrics_public() and not env.get_metrics_token():
+        logger.warning(
+            "Metrics are enabled but no SPOOLMAN_METRICS_TOKEN is set, so /metrics will "
+            "reject every scrape. Set a token, or set SPOOLMAN_METRICS_PUBLIC=TRUE.",
+        )
 
 
 def add_file_logging() -> None:
@@ -223,6 +323,12 @@ async def startup() -> None:
     logger.info("Using logs directory: %s", env.get_logs_dir().resolve())
     logger.info("Using backups directory: %s", env.get_backups_dir().resolve())
 
+    # Resolve the secret key before the database work. It needs a writable data
+    # directory but no schema, so failing here gives an actionable error ahead of the
+    # migration subprocess. Guarded so an auth-disabled instance never grows the file.
+    if env.is_auth_enabled():
+        secret.ensure_secret_key()
+
     logger.info("Setting up database...")
     database.setup_db(database.get_connection_url())
 
@@ -238,6 +344,10 @@ async def startup() -> None:
     database.schedule_tasks(schedule)
     externaldb.schedule_tasks(schedule)
     update_check.schedule_tasks(schedule)
+
+    audit.schedule_tasks(schedule)
+
+    log_auth_status()
 
     logger.info("Startup complete.")
 

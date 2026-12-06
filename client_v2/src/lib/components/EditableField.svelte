@@ -11,6 +11,8 @@
 		value: string | number;
 		placeholder?: string;
 		mono?: boolean;
+		/** Read-only presentation, for users without permission to edit. */
+		disabled?: boolean;
 		oninput?: (value: string) => void;
 		/** Accessible name, for use outside a <Field> that supplies one. */
 		ariaLabel?: string;
@@ -22,7 +24,15 @@
 		linkify?: boolean;
 	}
 
-	let { value, placeholder = '—', mono = false, oninput, ariaLabel, linkify = false }: Props = $props();
+	let {
+		value,
+		placeholder = '—',
+		mono = false,
+		disabled = false,
+		oninput,
+		ariaLabel,
+		linkify = false
+	}: Props = $props();
 
 	// Named by the enclosing <Field>'s label cell when there is one; see fieldLabel.ts.
 	const labelId = getFieldLabelId();
@@ -48,6 +58,8 @@
 		class:mono
 		value={draft ?? external}
 		{placeholder}
+		{disabled}
+		readonly={disabled}
 		aria-label={ariaLabel}
 		aria-labelledby={ariaLabel ? undefined : labelId}
 		oninput={(e) => onInput(e.currentTarget.value)}
@@ -118,5 +130,13 @@
 				font-size: 16px;
 			}
 		}
+	}
+
+	/* Read-only: drop the dashed affordance so the field does not invite an edit
+	   that the server would refuse. */
+	.edit:disabled {
+		border-bottom-color: transparent;
+		color: var(--text-2);
+		cursor: default;
 	}
 </style>

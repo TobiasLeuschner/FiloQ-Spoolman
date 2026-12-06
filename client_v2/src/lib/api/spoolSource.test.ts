@@ -169,7 +169,7 @@ describe('listFilamentPage', () => {
 			});
 			expect(fetch).toHaveBeenCalledExactlyOnceWith(
 				`http://spoolman.test/api/v1/filament?sort=id%3A${dir}&limit=100&offset=100`,
-				{ signal }
+				{ signal, credentials: 'include' }
 			);
 			expect(page.total).toBe(1500);
 			expect(page.items.map((f) => f.id)).toEqual(['1201']);
@@ -184,7 +184,7 @@ describe('listFilamentPage', () => {
 		expect((await spoolSource.listFilaments(8)).map((f) => f.id)).toEqual(['1']);
 		expect(fetch).toHaveBeenCalledExactlyOnceWith(
 			'http://spoolman.test/api/v1/filament?sort=id%3Adesc&limit=8&offset=0',
-			{ signal: undefined }
+			{ signal: undefined, credentials: 'include' }
 		);
 	});
 });

@@ -1,74 +1,120 @@
-// Recovering the session when a forward-auth proxy expires it.
-//
-// Spoolman has no login of its own and never answers 401. But plenty of people
-// run it behind a forward-auth proxy (Authelia, Authentik, oauth2-proxy, Caddy
-// forward_auth), and those proxies treat the two kinds of request differently
-// once a session goes stale:
-//
-//   - a top-level navigation asks for HTML, so the proxy answers 302 and sends
-//     the user to its login portal with a note to return here afterwards;
-//   - an in-page fetch asks for JSON, where an HTML login form would be
-//     nonsense, so the proxy answers a flat 401 and leaves it to us.
-//
-// An already-loaded tab only ever makes the second kind. So it sits there
-// looking fine while every request fails, and the user has to work out for
-// themselves that a manual reload is what fixes it. Reloading on 401 does that
-// for them: the reload IS a navigation, so it earns the redirect, and the user
-// comes back to the page they were on.
-//
-// Dormant for everyone else — no proxy in front means no 401 to react to.
+import { deleteResource, getJson, postJson } from './http';
 
-const COOLDOWN_KEY = 'spoolman.auth-reload-at';
-const COOLDOWN_MS = 30_000;
+// The /api/v1/auth endpoints. Every one of these is reachable without being signed in
+// (except changePassword), because they are how a session is obtained in the first
+// place. Errors here are handled by the caller rather than by the global 401 handling
+// in http.ts — a rejected sign-in is an answer, not a sign-out.
 
-// The stamp is kept in two places on purpose, because each covers the other's
-// blind spot. localStorage is the one that matters: it survives the reload, so
-// a page that comes back still un-authenticated can tell it just tried. The
-// in-memory copy covers the burst *before* any reload happens — a view firing
-// several requests at once gets several 401s, and location.reload() does not
-// stop the code that follows it.
-let memoryStamp = 0;
+export type Level = 'read' | 'edit' | 'manage';
 
-function readStamp(): number {
-	let stored = 0;
-	try {
-		const raw = globalThis.localStorage?.getItem(COOLDOWN_KEY);
-		const n = raw == null ? NaN : Number(raw);
-		if (Number.isFinite(n)) stored = n;
-	} catch {
-		// Storage disabled (private mode, blocked cookies). We lose the
-		// across-reload half of the cooldown and keep the in-memory half.
-	}
-	return Math.max(memoryStamp, stored);
+export interface AuthOidcConfig {
+	enabled: boolean;
+	name: string | null;
 }
 
-function writeStamp(at: number): void {
-	memoryStamp = at;
-	try {
-		globalThis.localStorage?.setItem(COOLDOWN_KEY, String(at));
-	} catch {
-		/* see readStamp */
-	}
+export interface AuthConfig {
+	enabled: boolean;
+	setup_required: boolean;
+	anonymous_read: boolean;
+	oidc: AuthOidcConfig;
+	mtls: boolean;
 }
 
-/**
- * Reload the page so a forward-auth proxy can redirect us to its login portal.
- *
- * Rate-limited to once per 30s: if the reload doesn't recover the session —
- * misconfigured proxy, or a 401 that means something else entirely — we must
- * not put the tab in a reload loop. Returns whether a reload was started.
- */
-export function recoverFromUnauthorized(): boolean {
-	if (typeof globalThis.location === 'undefined') return false; // SSR / prerender
+export interface AuthUserInfo {
+	id: number;
+	username: string;
+	display_name: string | null;
+	level: Level;
+	is_admin: boolean;
+	is_owner: boolean;
+	is_active: boolean;
+	must_change_password: boolean;
+}
 
-	const now = Date.now();
-	const last = readStamp();
-	// `last > now` means the clock moved backwards or the stamp is junk; treat
-	// that as "no recent reload" rather than locking recovery out until it
-	// catches up.
-	if (last <= now && now - last < COOLDOWN_MS) return false;
+export interface AuthSessionInfo {
+	authenticated: boolean;
+	anonymous: boolean;
+	level: Level;
+	is_admin: boolean;
+	is_owner: boolean;
+	user: AuthUserInfo | null;
+}
 
-	writeStamp(now);
-	globalThis.location.reload();
-	return true;
+export function getAuthConfig(signal?: AbortSignal): Promise<AuthConfig> {
+	return getJson<AuthConfig>('/auth/config', {}, signal);
+}
+
+export function getAuthSession(signal?: AbortSignal): Promise<AuthSessionInfo> {
+	return getJson<AuthSessionInfo>('/auth/session', {}, signal);
+}
+
+export function login(username: string, password: string, remember: boolean): Promise<AuthSessionInfo> {
+	return postJson<AuthSessionInfo>('/auth/login', { username, password, remember });
+}
+
+export function claimInstance(
+	username: string,
+	password: string,
+	displayName?: string
+): Promise<AuthSessionInfo> {
+	return postJson<AuthSessionInfo>('/auth/setup', {
+		username,
+		password,
+		display_name: displayName || null
+	});
+}
+
+export function logout(): Promise<{ message: string }> {
+	return postJson<{ message: string }>('/auth/logout', {});
+}
+
+export function changePassword(currentPassword: string, newPassword: string): Promise<{ message: string }> {
+	return postJson<{ message: string }>('/auth/password', {
+		current_password: currentPassword,
+		new_password: newPassword
+	});
+}
+
+// Phase 2: API keys. Every one of these needs a signed-in session — the server
+// refuses to let a key manage keys — so unlike the endpoints above, a 401 here really
+// does mean the session went away and the global handling in http.ts should run.
+
+export interface ApiKeyInfo {
+	id: number;
+	name: string;
+	level: Level;
+	/** What the key can do right now, after capping against its owner's level. */
+	effective_level: Level;
+	prefix: string;
+	created: string;
+	expires: string | null;
+	last_used: string | null;
+	revoked: boolean;
+	expired: boolean;
+}
+
+export interface ApiKeyCreated {
+	/** The complete key. The server returns this once and never again. */
+	key: string;
+	info: ApiKeyInfo;
+}
+
+export function listApiKeys(signal?: AbortSignal): Promise<ApiKeyInfo[]> {
+	return getJson<ApiKeyInfo[]>('/auth/apikey', {}, signal);
+}
+
+export function createApiKey(name: string, level: Level, expiresDays: number | null): Promise<ApiKeyCreated> {
+	return postJson<ApiKeyCreated>('/auth/apikey', {
+		name,
+		level,
+		expires_days: expiresDays
+	});
+}
+
+export function revokeApiKey(id: number): Promise<ApiKeyInfo> {
+	return postJson<ApiKeyInfo>(`/auth/apikey/${id}/revoke`, {});
+}
+
+export function deleteApiKey(id: number): Promise<void> {
+	return deleteResource(`/auth/apikey/${id}`);
 }

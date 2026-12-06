@@ -21,6 +21,8 @@ services:
   spoolman:
     image: donkie/spoolman:test
     environment:
+      # FiloQ Spoolman asks for a login by default; these tests cover the open API.
+      - SPOOLMAN_AUTH_ENABLED=FALSE
       - SPOOLMAN_DB_TYPE=cockroachdb
       - SPOOLMAN_DB_HOST=db
       - SPOOLMAN_DB_PORT=26257

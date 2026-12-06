@@ -10,12 +10,24 @@
 	import { catalogHref, parseLibraryState } from '$lib/library/params';
 	import * as m from '$lib/paraglide/messages';
 
-	const tabs = [
+	// `show` decides whether a tab appears at all. Absent means always. Account, Users
+	// and the audit log are not tabs: they would crowd the bar off the edge of a laptop
+	// screen, so they hang off the account link in the top bar instead (see TopBar and
+	// routes/account).
+	interface Tab {
+		href: Pathname;
+		label: () => string;
+		show?: () => boolean;
+	}
+
+	const tabs: Tab[] = [
 		{ href: '/', label: m['nav.library'] },
 		{ href: '/dashboard', label: m['dashboard.dashboard'] },
 		{ href: '/labels', label: m['nav.labels'] },
 		{ href: '/settings', label: m['settings.header'] }
-	] satisfies { href: Pathname; label: () => string }[];
+	];
+
+	let visible = $derived(tabs.filter((tab) => tab.show?.() ?? true));
 
 	// The deploy base path, without its trailing slash (resolve('/') === `${base}/`).
 	const basePath = resolve('/').replace(/\/$/, '');
@@ -124,7 +136,7 @@
 </script>
 
 <nav class="tabs">
-	{#each tabs as tab (tab.href)}
+	{#each visible as tab (tab.href)}
 		{#if tab.href === '/'}
 			<span class="split" class:active={isActive('/')} class:open={menuOpen} bind:this={split}>
 				<a href={resolve('/')} class="tab" aria-current={isActive('/') ? 'page' : undefined}>{tab.label()}</a>

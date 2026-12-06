@@ -4,7 +4,11 @@
 	import SearchBox from './library/SearchBox.svelte';
 	import Button from './Button.svelte';
 	import * as m from '$lib/paraglide/messages';
+	import { auth } from '$lib/stores/auth.svelte';
 	import Plus from '@lucide/svelte/icons/plus';
+	import LogOut from '@lucide/svelte/icons/log-out';
+	import CircleUser from '@lucide/svelte/icons/circle-user';
+	import { resolve } from '$app/paths';
 	import ScanLine from '@lucide/svelte/icons/scan-line';
 	import Search from '@lucide/svelte/icons/search';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -52,20 +56,50 @@
 		<button class="scan-btn" onclick={onscan} aria-label={m['scanner.title']()} title={m['scanner.title']()}>
 			<ScanLine size={18} />
 		</button>
-		<button
-			class="add-mobile"
-			onclick={onadd}
-			aria-label={m['topbar.addSpools']()}
-			title={m['topbar.addSpools']()}
-		>
-			<Plus size={18} />
-		</button>
+		{#if auth.canManage}
+			<button
+				class="add-mobile"
+				onclick={onadd}
+				aria-label={m['topbar.addSpools']()}
+				title={m['topbar.addSpools']()}
+			>
+				<Plus size={18} />
+			</button>
+		{/if}
 		<div class="search-desktop">
 			<SearchBox />
 		</div>
-		<div class="add-desktop">
-			<Button onclick={onadd}><Plus size={15} /> {m['topbar.addSpools']()}</Button>
-		</div>
+		{#if auth.canManage}
+			<div class="add-desktop">
+				<Button onclick={onadd}><Plus size={15} /> {m['topbar.addSpools']()}</Button>
+			</div>
+		{/if}
+
+		<!-- Only rendered when the server actually enforces auth, so the default
+		     configuration keeps the bar exactly as it was. -->
+		{#if auth.enabled && auth.authenticated}
+			<div class="account">
+				<a
+					class="who-link"
+					href={resolve('/account')}
+					title={m['auth.signedInAs']({ name: auth.displayName })}
+					aria-label={m['nav.account']()}
+				>
+					<CircleUser size={16} />
+					<span class="who">{auth.displayName}</span>
+				</a>
+				<button
+					class="signout"
+					onclick={() => auth.signOut()}
+					aria-label={m['auth.signOut']()}
+					title={m['auth.signOut']()}
+				>
+					<LogOut size={16} />
+				</button>
+			</div>
+		{:else if auth.enabled && auth.anonymous}
+			<span class="badge">{m['auth.anonymousBadge']()}</span>
+		{/if}
 
 		<!-- Mobile: the expanded search overlays the row so the typed query is visible. -->
 		<div class="search-overlay" bind:this={overlayEl}>
@@ -99,6 +133,21 @@
 	.spacer {
 		flex: 1;
 	}
+	/* The search field gives way first when the bar runs out of room, rather than
+	   pushing the account link off the edge of a laptop screen. */
+	.search-desktop {
+		flex: 0 1 280px;
+		min-width: 140px;
+	}
+	.search-desktop :global(.search-box),
+	.search-desktop :global(.search) {
+		width: 100%;
+	}
+	@media (max-width: 1200px) {
+		.who {
+			display: none;
+		}
+	}
 	.scan-btn {
 		flex: none;
 		display: inline-flex;
@@ -129,7 +178,10 @@
 		display: none;
 	}
 
-	@media (max-width: 860px) {
+	/* Wider than the app's 860px phone breakpoint on purpose: below about 1060px the
+	   tabs, search, scan, add and account controls no longer fit on one row, so the
+	   tabs drop to their own row a little before the rest of the layout goes mobile. */
+	@media (max-width: 1060px) {
 		.nav-desktop,
 		.search-desktop,
 		.add-desktop {
@@ -218,5 +270,59 @@
 			padding: 0 6px 8px;
 			overflow-x: auto;
 		}
+	}
+
+	.account {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-left: 8px;
+	}
+
+	.who-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--text-2);
+		text-decoration: none;
+	}
+	.who-link:hover {
+		color: var(--text);
+	}
+	.who {
+		max-width: 12ch;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--text-2);
+		font-size: 0.82rem;
+	}
+
+	.signout {
+		display: grid;
+		place-items: center;
+		/* 44px keeps the mobile a11y audit's tap-target check green. */
+		width: 44px;
+		height: 44px;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--text-muted);
+		cursor: pointer;
+	}
+
+	.signout:hover {
+		background: var(--surface-raised);
+		color: var(--text);
+	}
+
+	.badge {
+		margin-left: 8px;
+		padding: 3px 8px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		color: var(--text-muted);
+		font-size: 0.75rem;
+		white-space: nowrap;
 	}
 </style>

@@ -24,6 +24,7 @@
 	import { makeSaver, makeExtraSaver } from '$lib/utils/saver';
 	import { trackSave } from '$lib/utils/autosave';
 	import * as m from '$lib/paraglide/messages';
+	import { auth } from '$lib/stores/auth.svelte';
 
 	let { vendor }: { vendor: Vendor } = $props();
 
@@ -169,10 +170,11 @@
 			<SectionLabel>{m['filament.fields.vendor']()}</SectionLabel>
 			<FieldGrid labelWidth="140px">
 				<Field label={m['vendor.fields.name']()}>
-					<EditableField value={vendor.name} oninput={(v) => set({ name: v })} />
+					<EditableField disabled={!auth.canEdit} value={vendor.name} oninput={(v) => set({ name: v })} />
 				</Field>
 				<Field label={m['vendor.fields.emptySpoolWeight']()} help={m['vendor.fieldsHelp.emptySpoolWeight']()}>
 					<NumberInput
+						disabled={!auth.canEdit}
 						dense
 						unit="g"
 						step={10}
@@ -187,11 +189,22 @@
 				{/if}
 				<Field label={m['vendor.fields.registered']()}>{vendor.registeredLabel}</Field>
 				<Field label={m['vendor.fields.comment']()}>
-					<EditableField value={vendor.comment} linkify oninput={(v) => set({ comment: v })} />
+					<EditableField
+						disabled={!auth.canEdit}
+						value={vendor.comment}
+						linkify
+						oninput={(v) => set({ comment: v })}
+					/>
 				</Field>
 			</FieldGrid>
 
-			<ExtraFieldsSection entity="vendor" extra={vendor.extra} onchange={extraSaver.change} manage />
+			<ExtraFieldsSection
+				readonly={!auth.canEdit}
+				entity="vendor"
+				extra={vendor.extra}
+				onchange={extraSaver.change}
+				manage
+			/>
 		</div>
 		<div class="col">
 			<SectionLabel right={filaments.length ? showAsList : undefined}>{m['filament.filament']()}</SectionLabel

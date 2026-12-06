@@ -28,8 +28,10 @@
 		kind: TagKind;
 		id: number | string;
 		tags: Tag[];
+		/** Hide linking and unlinking, for users without permission to edit. */
+		readonly?: boolean;
 	}
-	let { kind, id, tags }: Props = $props();
+	let { kind, id, tags, readonly = false }: Props = $props();
 
 	let addOpen = $state(false);
 	let pending = $state<Tag | null>(null);
@@ -60,10 +62,12 @@
 <SectionLabel>
 	{m['tags.section']()}
 	{#snippet right()}
-		<button class="link" onclick={() => (addOpen = true)}>
-			<Plus size={13} />
-			{m['tags.add']()}
-		</button>
+		{#if !readonly}
+			<button class="link" onclick={() => (addOpen = true)}>
+				<Plus size={13} />
+				{m['tags.add']()}
+			</button>
+		{/if}
 	{/snippet}
 </SectionLabel>
 
@@ -75,14 +79,16 @@
 				<span class="uid mono">{tag.uid}</span>
 				{#if tag.format}<span class="fmt">{tag.format}</span>{/if}
 				<span class="added">{m['tags.addedOn']({ date: formatShortDate(tag.added) })}</span>
-				<button
-					class="unlink"
-					onclick={() => (pending = tag)}
-					title={m['tags.unlink']()}
-					aria-label={m['tags.unlink']()}
-				>
-					<X size={14} />
-				</button>
+				{#if !readonly}
+					<button
+						class="unlink"
+						onclick={() => (pending = tag)}
+						title={m['tags.unlink']()}
+						aria-label={m['tags.unlink']()}
+					>
+						<X size={14} />
+					</button>
+				{/if}
 			</li>
 		{/each}
 	</ul>

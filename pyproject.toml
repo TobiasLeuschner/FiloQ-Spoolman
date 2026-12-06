@@ -127,6 +127,16 @@ ignore = [
     "S104",
     "S603",
     "SIM108",
+    # TC001/2/3 want type-only imports moved into `if TYPE_CHECKING:` blocks. That is
+    # wrong here: FastAPI resolves `Annotated[AsyncSession, Depends(...)]` and websocket
+    # parameters at runtime, Pydantic resolves field types at runtime, and SQLAlchemy
+    # resolves `Mapped[...]` at mapper-configuration time. A TYPE_CHECKING-only import is
+    # absent from the runtime namespace, so applying these breaks dependency injection.
+    # Ruff marks all of them as unsafe fixes for exactly this reason. They only began
+    # firing when target-version moved to py314 (PEP 649 deferred annotations).
+    "TC001",
+    "TC002",
+    "TC003",
     "TD002",
     "TD003",
     "TRY003",
@@ -134,7 +144,9 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests*/*" = ["ANN201", "ASYNC210", "S101", "PLR2004", "D103", "TID252"]
+# S105/S106 flag string literals that look like passwords. Authentication tests have to
+# name the credentials they sign in with, so the rule only produces noise there.
+"tests*/*" = ["ANN201", "ASYNC210", "S101", "S105", "S106", "PLR2004", "D103", "TID252"]
 "migrations/versions/*" = ["N999"]
 # Developer tooling, not shipped code: stdout is the user interface (T201), the
 # generated test data is deliberately random (S311) and full of literal weights,

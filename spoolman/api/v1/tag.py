@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.api.v1.models import EventType, Filament, Message, Spool, TagDecodedInfo, TagReader, TagScan, TagScanEvent
+from spoolman.auth.dependencies import require_level, ws_authenticated
+from spoolman.auth.levels import Level
 from spoolman.database import models
 from spoolman.database import tag as tag_db
 from spoolman.database.database import get_db_session
@@ -151,6 +153,7 @@ class TagScanParameters(BaseModel):
         400: {"model": Message},
         299: {"model": TagScanEvent, "description": "Websocket message"},
     },
+    dependencies=[Depends(require_level(Level.EDIT))],
 )
 async def scan(
     *,
@@ -306,6 +309,7 @@ async def _broadcast(result: TagScan) -> None:
         "reader reappears the moment it scans again."
     ),
     response_model_exclude_none=True,
+    dependencies=[Depends(require_level(Level.READ))],
 )
 async def readers() -> list[TagReader]:
     return [
@@ -323,10 +327,10 @@ async def readers() -> list[TagReader]:
     "/scan",
     name="Listen to tag scans from any reader",
 )
+@ws_authenticated(Level.READ)
 async def notify_any(
     websocket: WebSocket,
 ) -> None:
-    await websocket.accept()
     scan_websocket_manager.connect((), websocket)
     try:
         while True:
@@ -341,11 +345,11 @@ async def notify_any(
     "/scan/{reader_id}",
     name="Listen to tag scans from one reader",
 )
+@ws_authenticated(Level.READ)
 async def notify(
     websocket: WebSocket,
     reader_id: str,
 ) -> None:
-    await websocket.accept()
     scan_websocket_manager.connect((reader_id,), websocket)
     try:
         while True:

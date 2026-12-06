@@ -43,6 +43,7 @@
 	import { makeSaver, makeExtraSaver } from '$lib/utils/saver';
 	import { trackSave } from '$lib/utils/autosave';
 	import * as m from '$lib/paraglide/messages';
+	import { auth } from '$lib/stores/auth.svelte';
 
 	let { filament }: { filament: Filament } = $props();
 
@@ -337,10 +338,11 @@
 			<SectionLabel>{m['inspector.specs']()}</SectionLabel>
 			<FieldGrid>
 				<Field label={m['filament.fields.name']()}>
-					<EditableField value={filament.name} oninput={(v) => set({ name: v })} />
+					<EditableField disabled={!auth.canEdit} value={filament.name} oninput={(v) => set({ name: v })} />
 				</Field>
 				<Field label={m['filament.fields.material']()}>
 					<Combobox
+						disabled={!auth.canEdit}
 						value={filament.material}
 						options={materialNames}
 						underline
@@ -349,15 +351,20 @@
 				</Field>
 				<Field label={m['filament.fields.colorHex']()}>
 					{#key filament.id}
-						<ColorEditor
-							colors={filament.colors}
-							direction={filament.multiColorDirection}
-							onchange={(v) => set({ colors: v.colors, multiColorDirection: v.direction })}
-						/>
+						<!-- ColorEditor has no disabled prop of its own; inert takes the whole
+						     subtree out of interaction without having to add one. -->
+						<div class="gate" inert={!auth.canEdit}>
+							<ColorEditor
+								colors={filament.colors}
+								direction={filament.multiColorDirection}
+								onchange={(v) => set({ colors: v.colors, multiColorDirection: v.direction })}
+							/>
+						</div>
 					{/key}
 				</Field>
 				<Field label={m['filament.fields.diameter']()}>
 					<NumberInput
+						disabled={!auth.canEdit}
 						dense
 						width="200px"
 						unit="mm"
@@ -369,6 +376,7 @@
 				</Field>
 				<Field label={m['filament.fields.density']()}>
 					<NumberInput
+						disabled={!auth.canEdit}
 						dense
 						width="200px"
 						unit="g/cm³"
@@ -380,6 +388,7 @@
 				</Field>
 				<Field label={m['filament.fields.weight']()} help={m['filament.fieldsHelp.weight']()}>
 					<NumberInput
+						disabled={!auth.canEdit}
 						dense
 						width="200px"
 						unit="g"
@@ -394,6 +403,7 @@
 				     filament has since gone its own way. -->
 				<Field label={m['filament.fields.spoolWeight']()} help={m['filament.fieldsHelp.spoolWeight']()}>
 					<NumberInput
+						disabled={!auth.canEdit}
 						dense
 						width="200px"
 						unit="g"
@@ -410,6 +420,7 @@
 				</Field>
 				<Field label={m['filament.fields.settingsExtruderTemp']()}>
 					<NumberInput
+						disabled={!auth.canEdit}
 						dense
 						width="200px"
 						unit="°C"
@@ -421,6 +432,7 @@
 				</Field>
 				<Field label={m['filament.fields.settingsBedTemp']()}>
 					<NumberInput
+						disabled={!auth.canEdit}
 						dense
 						width="200px"
 						unit="°C"
@@ -432,6 +444,7 @@
 				</Field>
 				<Field label={m['filament.fields.price']()}>
 					<NumberInput
+						disabled={!auth.canEdit}
 						dense
 						width="200px"
 						unit={settings.currency}
@@ -443,6 +456,7 @@
 				</Field>
 				<Field label={m['filament.fields.articleNumber']()} help={m['filament.fieldsHelp.articleNumber']()}>
 					<EditableField
+						disabled={!auth.canEdit}
 						value={filament.articleNumber ?? ''}
 						mono
 						oninput={(v) => set({ articleNumber: v })}
@@ -453,13 +467,24 @@
 				{/if}
 				<Field label={m['filament.fields.registered']()}>{filament.registeredLabel}</Field>
 				<Field label={m['filament.fields.comment']()}>
-					<EditableField value={filament.comment} linkify oninput={(v) => set({ comment: v })} />
+					<EditableField
+						disabled={!auth.canEdit}
+						value={filament.comment}
+						linkify
+						oninput={(v) => set({ comment: v })}
+					/>
 				</Field>
 			</FieldGrid>
 
-			<ExtraFieldsSection entity="filament" extra={filament.extra} onchange={extraSaver.change} manage />
+			<ExtraFieldsSection
+				readonly={!auth.canEdit}
+				entity="filament"
+				extra={filament.extra}
+				onchange={extraSaver.change}
+				manage
+			/>
 
-			<TagsSection kind="filament" id={filament.id} tags={filament.tags} />
+			<TagsSection readonly={!auth.canEdit} kind="filament" id={filament.id} tags={filament.tags} />
 		</div>
 
 		<div class="col">
@@ -620,5 +645,10 @@
 			flex-basis: 100%;
 			flex-wrap: wrap;
 		}
+	}
+
+	/* Wrapper exists only to carry `inert`; it must not affect layout. */
+	.gate {
+		display: contents;
 	}
 </style>

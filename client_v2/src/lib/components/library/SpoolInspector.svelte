@@ -40,6 +40,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import * as m from '$lib/paraglide/messages';
+	import { auth } from '$lib/stores/auth.svelte';
 
 	let { spool }: { spool: Spool } = $props();
 
@@ -423,7 +424,7 @@
 						bind:value={adjustVal}
 						unit={adjustInfo.unit}
 						step={0.01}
-						disabled={adjustBusy}
+						disabled={adjustBusy || !auth.canEdit}
 						width="130px"
 					/>
 					<Button onclick={applyAdjust} disabled={adjustBusy}
@@ -445,6 +446,7 @@
 			<FieldGrid>
 				<Field label={m['spool.fields.location']()} help={m['spool.fieldsHelp.location']()}>
 					<Combobox
+						disabled={!auth.canEdit}
 						value={spool.location}
 						placeholder={m['library.noLocation']()}
 						options={locationOptions}
@@ -453,7 +455,7 @@
 					/>
 				</Field>
 				<Field label={m['spool.fields.lotNr']()} help={m['spool.fieldsHelp.lotNr']()}>
-					<EditableField value={spool.lot} mono oninput={(v) => set({ lot: v })} />
+					<EditableField disabled={!auth.canEdit} value={spool.lot} mono oninput={(v) => set({ lot: v })} />
 				</Field>
 				<!-- Blank in any of the three below means "follow the filament", which is
 				     what `onclear` restores; the placeholder is the value that then applies. -->
@@ -489,6 +491,7 @@
 				</Field>
 				<Field label={m['spool.fields.price']()} help={m['spool.fieldsHelp.price']()}>
 					<NumberInput
+						disabled={!auth.canEdit}
 						dense
 						width="min(285px, 100%)"
 						unit={settings.currencySymbol}
@@ -510,13 +513,24 @@
 					<DateTimeField value={spool.lastUsed} oninput={(iso) => set({ lastUsed: iso })} />
 				</Field>
 				<Field label={m['spool.fields.comment']()}>
-					<EditableField value={spool.comment} linkify oninput={(v) => set({ comment: v })} />
+					<EditableField
+						disabled={!auth.canEdit}
+						value={spool.comment}
+						linkify
+						oninput={(v) => set({ comment: v })}
+					/>
 				</Field>
 			</FieldGrid>
 
-			<ExtraFieldsSection entity="spool" extra={spool.extra} onchange={extraSaver.change} manage />
+			<ExtraFieldsSection
+				readonly={!auth.canEdit}
+				entity="spool"
+				extra={spool.extra}
+				onchange={extraSaver.change}
+				manage
+			/>
 
-			<TagsSection kind="spool" id={spool.id} tags={spool.tags} />
+			<TagsSection readonly={!auth.canEdit} kind="spool" id={spool.id} tags={spool.tags} />
 		</div>
 
 		<div class="col">
