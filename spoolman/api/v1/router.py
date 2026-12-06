@@ -21,10 +21,11 @@ from . import export, externaldb, field, filament, models, other, search, settin
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
-    title="Spoolman REST API v1",
+    title="FiloQ Spoolman REST API v1",
     version="1.0.0",
     description="""
-    REST API for Spoolman.
+    REST API for FiloQ Spoolman, an unofficial fork of Spoolman.
+    It is compatible with the Spoolman REST API.
 
     The API is served on the path `/api/v1/`.
 
