@@ -18,6 +18,8 @@
 	import Button from '../Button.svelte';
 	import Plus from '@lucide/svelte/icons/plus';
 	import * as m from '$lib/paraglide/messages';
+	import { auth } from '$lib/stores/auth.svelte';
+	import { resolve } from '$app/paths';
 
 	// State comes from the URL via the page load (see routes/+page.ts). Changing
 	// page/pageSize navigates through the params helpers. (Named libraryState, not
@@ -153,6 +155,10 @@
 						<Plus size={15} />
 						{m['topbar.addSpools']()}
 					</Button>
+					<!-- A fresh instance is exactly when moving over from Spoolman matters. -->
+					{#if auth.canManage && (!auth.enabled || auth.isAdmin)}
+						<Button variant="ghost" href={resolve('/migrate')}>{m['library.emptyMigrate']()}</Button>
+					{/if}
 				</div>
 			{:else}
 				<div class="empty">{m['library.emptyFiltered']({ unit: totalLabel })}</div>

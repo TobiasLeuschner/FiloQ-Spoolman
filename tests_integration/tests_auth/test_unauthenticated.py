@@ -115,6 +115,10 @@ GATED_ROUTES: list[tuple[str, str, str]] = [
     # at read would hand an anonymous browser a map of the instance's users.
     ("GET", "/auth/audit", "manage"),
     ("GET", "/auth/audit/events", "manage"),
+    # Migrating from another instance overwrites settings and fills every table, and it
+    # makes the server fetch a URL of the caller's choosing: administrators only.
+    ("POST", "/migration/preview", "manage"),
+    ("POST", "/migration/run", "manage"),
 ]
 
 # The routes that must stay reachable with no credentials, mirroring PUBLIC_ROUTES in
@@ -180,11 +184,12 @@ def test_every_gated_route_is_listed() -> None:
     """Guard the count, so a route added without a test entry is noticed.
 
     Phase 1 gated 40 HTTP routes. Phase 2 added thirteen: four for API keys, seven for
-    user administration, two for the audit log. FiloQ Spoolman adds eight: location
+    user administration, two for the audit log. FiloQ Spoolman adds ten: location
     lookup, the reader list, the spool field rename, linking and unlinking NFC tags on
-    spools and filaments, and reporting a scan.
+    spools and filaments, and reporting a scan, plus two for migrating from another
+    instance.
     """
-    assert len(GATED_ROUTES) == 61
+    assert len(GATED_ROUTES) == 63
 
 
 @pytest.mark.parametrize(

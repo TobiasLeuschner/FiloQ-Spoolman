@@ -16,9 +16,15 @@ _Keep track of your inventory of 3D-printer filament spools — in the look of t
 * **FiloQ design**: teal/orange FiloQ colors, the FiloQ logo and the self-hosted Inter font (no Google Fonts requests).
 * **Extra fields for locations**, like for spools, filaments and vendors.
 * **Mobile fixes**: the inspector's number inputs fit on phone widths, no iOS zoom on form fields, comboboxes stay on screen with the iOS keyboard, long values no longer cause horizontal scrolling.
+* **Sign-in, on by default**: on first start you create the owner account; after that the web client asks for a
+  username and password. Further users, permission levels (read / edit / manage), API keys and an audit log are
+  managed in the web client. This is upstream Spoolman's not yet released sign-in, so the API matches it.
+* **Migration assistant**: copies everything from an existing Spoolman instance into a fresh FiloQ Spoolman,
+  keeping all IDs (see [Moving from Spoolman](#moving-from-spoolman)).
 * The update check and the links in the web client point to this repository.
 
-Everything else, including the API, the database and all integrations, works exactly like upstream Spoolman.
+Everything else, including the API, the database and all integrations, works like upstream Spoolman.
+With sign-in switched on, integrations such as Moonraker or OctoPrint need an API key (see [Sign-in](#sign-in)).
 
 Spoolman is a self-hosted web service designed to help you efficiently manage your 3D printer filament spools and monitor their usage. It acts as a centralized database that seamlessly integrates with popular 3D printing software like [OctoPrint](https://octoprint.org/) and [Klipper](https://www.klipper3d.org/)/[Moonraker](https://moonraker.readthedocs.io/en/latest/). When connected, it automatically updates spool weights as printing progresses, giving you real-time insights into filament usage.
 
@@ -84,6 +90,35 @@ If the new client misbehaves on your setup, set `SPOOLMAN_LEGACY_CLIENT=TRUE` to
 the previous one. Both ship in every release and talk to the same API, so your data is
 untouched either way — but please [report the problem](https://github.com/TobiasLeuschner/FiloQ-Spoolman/issues)
 so it can be fixed.
+
+### Sign-in
+Sign-in is on by default. The first person to open a new instance creates the owner account, so set it up
+before you make the instance reachable for others.
+
+* **Moonraker, OctoPrint, Home Assistant and scripts** cannot type a password. Create an API key in the web client
+  under *Account → API keys* and send it as an `X-Api-Key` header or as a bearer token
+  (`Authorization: Bearer <key>`). An integration that cannot send either header will be refused; for that
+  one, switch sign-in off.
+* **The [FiloQ app](https://www.filoq.de)** signs in with your username and password once, creates its own API
+  key and keeps only that key. Choose *Spoolman account* as the authentication when you add the instance; the app
+  also suggests it by itself when it finds sign-in switched on.
+* **To switch sign-in off**, set `SPOOLMAN_AUTH_ENABLED=FALSE`. FiloQ Spoolman then behaves like upstream
+  Spoolman without sign-in: everyone who can reach it can change everything.
+
+### Moving from Spoolman
+There are two ways:
+
+* **Reuse the data directory or database.** Point FiloQ Spoolman at the same `data` volume (or the same
+  database). Its migrations run on start and add the tables for sign-in and NFC tags. There is no way back:
+  original Spoolman will not start on that database afterwards, so make a backup first.
+* **Use the migration assistant** if you would rather keep the old instance as it is, or move to another host or
+  database. Start FiloQ Spoolman with an empty database, sign in, and open *Settings → Move from another instance*
+  (an empty library also links to it). Enter the old instance's address as this server reaches it, check what
+  will be copied, and migrate. Vendors, filaments, spools (archived ones too), extra fields and their values,
+  settings and, from another FiloQ Spoolman, NFC tags and location fields come over with their IDs intact, so
+  printed QR labels and the active spool in Moonraker stay valid. The base URL for labels and the sign-in
+  settings are not copied, and the old instance is not changed. The assistant only runs on an instance that has
+  no vendors, filaments or spools yet, and only for administrators.
 
 ## License
 MIT, like Spoolman. See [LICENSE](LICENSE). Spoolman is © Daniel Hultgren; the FiloQ changes are © Tobias Leuschner.

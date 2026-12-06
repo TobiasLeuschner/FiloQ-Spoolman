@@ -27,6 +27,7 @@ from . import (
     externaldb,
     field,
     filament,
+    migration,
     models,
     other,
     search,
@@ -168,6 +169,7 @@ app.include_router(externaldb.router)
 app.include_router(export.router)
 app.include_router(search.router)
 app.include_router(tag.router)
+app.include_router(migration.router)
 
 
 # Routes that must stay reachable without credentials.

@@ -15,6 +15,7 @@
 	import { numericInput, parseDecimal } from '$lib/utils/numeric';
 	import { page } from '$app/state';
 	import { entityFromUrl, gotoEntity, EXTRA_FIELDS_ANCHOR } from '$lib/settings/params';
+	import { resolve } from '$app/paths';
 
 	// Which entity's extra fields to show comes from the URL (`?fields=…`), so the
 	// inspectors can link straight at the tab they're about; a URL that says nothing
@@ -197,6 +198,18 @@
 				<p>{m['settings.extraFields.description.tableViews']()}</p>
 			</div>
 			<ExtraFieldsManager entity={fieldsEntity} onentity={gotoEntity} />
+
+			<!-- Administrators only: a migration replaces settings and fills every table. -->
+			{#if !auth.enabled || auth.isAdmin}
+				<div class="sec-label">{m['settings.migrate.tab']()}</div>
+				<div class="subtitle sub2">{m['settings.migrate.desc']()}</div>
+				<Card>
+					<a class="migrate-link" href={resolve('/migrate')}>
+						{m['settings.migrate.link']()}
+						<ArrowRight size={14} />
+					</a>
+				</Card>
+			{/if}
 		</div>
 	</div>
 </div>
@@ -230,6 +243,17 @@
 		gap: 4px;
 		color: var(--accent-link);
 		text-decoration: none;
+	}
+	.migrate-link {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 12px 14px;
+		color: var(--text);
+		text-decoration: none;
+	}
+	.migrate-link:hover {
+		color: var(--accent);
 	}
 	.doclink:hover {
 		text-decoration: underline;
