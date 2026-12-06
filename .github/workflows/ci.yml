@@ -15,6 +15,8 @@ on:
   pull_request:
     branches:
       - master
+  # Allows starting a run by hand from the Actions tab.
+  workflow_dispatch:
 
 permissions:
   contents: read
