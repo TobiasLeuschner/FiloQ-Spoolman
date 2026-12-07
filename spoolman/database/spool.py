@@ -1104,6 +1104,10 @@ async def update(
 async def delete(db: AsyncSession, spool_id: int) -> None:
     """Delete a spool object."""
     spool = await get_by_id(db, spool_id)
+    # Imported here: the stocktake module imports this one.
+    from spoolman.database import stocktake  # noqa: PLC0415
+
+    await stocktake.detach_spool(db, spool_id)
     await db.delete(spool)
     # Commit before notifying so the deletion is durable and visible to subsequent
     # requests; post-commit notification must be the last, infallible step.
