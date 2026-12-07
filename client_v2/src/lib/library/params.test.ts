@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Where arriving at the Library should really land once the browser has a
 // remembered view (#1036). The rule is that the URL wins whenever it says
@@ -29,6 +29,16 @@ async function hrefFor(stored: string | null, query: string) {
 	const { rememberedViewHref } = await import('./params');
 	return rememberedViewHref(new URL(`http://host/${query}`));
 }
+
+// The first import transforms params' whole import graph, which on a busy CI
+// runner can take longer than a test's 5 s budget. Pay for it once up front:
+// vi.resetModules() drops the module registry, not Vite's transform cache, so
+// every case after this imports quickly.
+beforeAll(async () => {
+	stub(null);
+	await import('./params');
+	vi.unstubAllGlobals();
+}, 30_000);
 
 afterEach(() => {
 	vi.unstubAllGlobals();
