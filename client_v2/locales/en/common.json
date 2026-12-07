@@ -908,7 +908,6 @@
     "stocktake.count.unknownCode": "That is not a spool ID, QR code or tag UID.",
     "stocktake.count.notFound": "No such spool.",
     "stocktake.count.failed": "Could not count the spool.",
-    "stocktake.count.last": "Last counted",
     "stocktake.item.expectedIn": "Expected in",
     "stocktake.item.foundIn": "Found in",
     "stocktake.item.expectedWeight": "Expected",
@@ -1006,5 +1005,6 @@
     "stocktake.condition.new": "New (sealed)",
     "stocktake.item.markNew": "New",
     "stocktake.item.markNewHelp": "Found and still sealed: counts as full, no need to weigh it.",
-    "stocktake.item.newFull": "Full (new)"
+    "stocktake.item.newFull": "Full (new)",
+    "stocktake.item.expectedGross": "≈ {{weight}} on the scale"
 }

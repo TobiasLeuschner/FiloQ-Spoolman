@@ -65,6 +65,11 @@ class StocktakeItem(BaseModel):
     )
     expected_weight: float | None = Field(None, description="Remaining filament the database expected, in grams.")
     expected_value: float | None = Field(None, description="Value of that remaining filament, from the spool's price.")
+    expected_gross_weight: float | None = Field(
+        None,
+        description="What the spool should weigh on a scale: the expected filament plus the empty spool's current "
+        "weight. For comparing with the reading before entering it. Null once the spool has been deleted.",
+    )
     status: ItemStatus = Field(description="pending until counted; pending items become missing when finished.")
     counted: SpoolmanDateTime | None = Field(None, description="When the spool was counted. UTC Timezone.")
     counted_by: str | None = Field(None, description="Who counted it.")
@@ -97,8 +102,13 @@ class StocktakeItem(BaseModel):
     )
 
     @staticmethod
-    def from_db(item: models.StocktakeItem, tolerance: float) -> "StocktakeItem":
-        """Create an item from its database row."""
+    def from_db(
+        item: models.StocktakeItem,
+        tolerance: float,
+        tares: dict[int, float] | None = None,
+    ) -> "StocktakeItem":
+        """Create an item from its database row, given the empty spool weights of the spools."""
+        tare = tares.get(item.spool_id) if tares is not None and item.spool_id is not None else None
         return StocktakeItem(
             id=item.id,
             spool_id=item.spool_id,
@@ -107,6 +117,9 @@ class StocktakeItem(BaseModel):
             expected_location=item.expected_location,
             expected_weight=item.expected_weight,
             expected_value=item.expected_value,
+            expected_gross_weight=(
+                round(item.expected_weight + tare, 1) if tare is not None and item.expected_weight is not None else None
+            ),
             status=item.status,  # type: ignore[arg-type]
             counted=item.counted,
             counted_by=item.counted_by,
@@ -159,9 +172,14 @@ class Stocktake(BaseModel):
     items: list[StocktakeItem] | None = Field(None, description="The items. Left out of lists.")
 
     @staticmethod
-    def from_db(stocktake: models.Stocktake, *, with_items: bool = True) -> "Stocktake":
+    def from_db(
+        stocktake: models.Stocktake,
+        *,
+        with_items: bool = True,
+        tares: dict[int, float] | None = None,
+    ) -> "Stocktake":
         """Create a stocktake from its database row, with its summary."""
-        items = [StocktakeItem.from_db(i, stocktake.weight_tolerance) for i in stocktake.items]
+        items = [StocktakeItem.from_db(i, stocktake.weight_tolerance, tares) for i in stocktake.items]
         # Only expected spools, so found and expected compare like for like; a spool that
         # turned up from elsewhere is counted under `unexpected` instead.
         found = [i for i in items if i.status == "found" and i.expected]
@@ -195,6 +213,22 @@ class Stocktake(BaseModel):
             summary=summary,
             items=items if with_items else None,
         )
+
+
+async def _tares(db: AsyncSession, spool_ids: list[int | None]) -> dict[int, float]:
+    """Look up the empty spool weights of the spools items point at, in one query."""
+    spools = await stocktake_db.spools_by_id(db, [i for i in spool_ids if i is not None])
+    return {spool_id: stocktake_db.tare_weight(spool) for spool_id, spool in spools.items()}
+
+
+async def _full(db: AsyncSession, stocktake: models.Stocktake) -> "Stocktake":
+    """Render a stocktake with its items."""
+    return Stocktake.from_db(stocktake, tares=await _tares(db, [i.spool_id for i in stocktake.items]))
+
+
+async def _one(db: AsyncSession, stocktake: models.Stocktake, item: models.StocktakeItem) -> StocktakeItem:
+    """Render one item."""
+    return StocktakeItem.from_db(item, stocktake.weight_tolerance, await _tares(db, [item.spool_id]))
 
 
 def _found_value(item: StocktakeItem) -> float:
@@ -374,7 +408,7 @@ async def create(  # noqa: ANN201
         )
     except ItemCreateError as e:
         return _bad_request(str(e))
-    return Stocktake.from_db(stocktake)
+    return await _full(db, stocktake)
 
 
 @router.get(
@@ -386,7 +420,7 @@ async def create(  # noqa: ANN201
     dependencies=[Depends(require_level(Level.READ))],
 )
 async def get(db: Annotated[AsyncSession, Depends(get_db_session)], stocktake_id: int) -> Stocktake:
-    return Stocktake.from_db(await stocktake_db.get_by_id(db, stocktake_id))
+    return await _full(db, await stocktake_db.get_by_id(db, stocktake_id))
 
 
 @router.get(
@@ -497,7 +531,7 @@ async def count(  # noqa: ANN201
         note=body.note,
         username=principal.username,
     )
-    return StocktakeItem.from_db(item, stocktake.weight_tolerance)
+    return await _one(db, stocktake, item)
 
 
 @router.patch(
@@ -524,7 +558,7 @@ async def update_item(  # noqa: ANN201
         item_id=item_id,
         data=body.model_dump(exclude_unset=True),
     )
-    return StocktakeItem.from_db(item, stocktake.weight_tolerance)
+    return await _one(db, stocktake, item)
 
 
 @router.delete(
@@ -574,7 +608,7 @@ async def finish(  # noqa: ANN201
         apply_weights=body.apply_weights,
     )
     stocktake = await stocktake_db.finish(db=db, stocktake=stocktake, defaults=defaults, username=principal.username)
-    return Stocktake.from_db(stocktake)
+    return await _full(db, stocktake)
 
 
 @router.post(
@@ -594,7 +628,7 @@ async def cancel(  # noqa: ANN201
     if (refusal := _not_open(stocktake)) is not None:
         return refusal
     stocktake = await stocktake_db.cancel(db=db, stocktake=stocktake, username=principal.username)
-    return Stocktake.from_db(stocktake)
+    return await _full(db, stocktake)
 
 
 @router.delete(

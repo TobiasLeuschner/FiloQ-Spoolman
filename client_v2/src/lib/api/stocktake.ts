@@ -29,6 +29,8 @@ export interface StocktakeItem {
 	expected_location?: string;
 	expected_weight?: number;
 	expected_value?: number;
+	/** What the spool should weigh on the scale, empty spool included. */
+	expected_gross_weight?: number;
 	status: ItemStatus;
 	counted?: string;
 	counted_by?: string;

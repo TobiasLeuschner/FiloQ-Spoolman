@@ -30,6 +30,7 @@
 	import { parseCountCode, RecentScans, type CodeInput } from '$lib/stocktake/input';
 	import { grams, locationLabel, scopeLabel } from '$lib/stocktake/format';
 	import { resolve } from '$app/paths';
+	import { tick } from 'svelte';
 	import ScanLine from '@lucide/svelte/icons/scan-line';
 	import Nfc from '@lucide/svelte/icons/nfc';
 	import Printer from '@lucide/svelte/icons/printer';
@@ -71,7 +72,6 @@
 	let open = $derived(stocktake?.status === 'open');
 	let editable = $derived(open && auth.canEdit);
 	let items = $derived(stocktake?.items ?? []);
-	let lastItem = $derived(items.find((i) => i.id === lastItemId) ?? null);
 
 	// The places one can say one is standing at: the stocktake's locations, or, when it
 	// covers everything, every location a spool in it was expected in.
@@ -181,7 +181,7 @@
 			});
 			upsert(item);
 			lastItemId = item.id;
-			if (weighMode && grossWeight === undefined) focusTick++;
+			await reveal(item.id, weighMode && grossWeight === undefined);
 			const spoolId = item.spool_id ?? 0;
 			if (item.misplaced) {
 				toasts.info(
@@ -208,6 +208,21 @@
 				toasts.error(m['stocktake.count.failed']());
 			}
 		}
+	}
+
+	/**
+	 * Show the spool just counted where it sits in the list rather than a second copy of
+	 * it: switch to a filter that shows it, scroll to it, and with weighing on, put the
+	 * cursor in its weight field.
+	 */
+	async function reveal(itemId: number, weigh: boolean) {
+		if (filter === 'pending') filter = 'all';
+		await tick();
+		if (weigh) focusTick++;
+		else
+			document
+				.getElementById(`stocktake-item-${itemId}`)
+				?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 	}
 
 	function submitCode(e: SubmitEvent) {
@@ -457,22 +472,6 @@
 							<span class="dim small">{m['stocktake.count.relay']()}</span>
 						</div>
 					</div>
-					{#if lastItem}
-						<div class="last">
-							<div class="label">{m['stocktake.count.last']()}</div>
-							{#key focusTick}
-								<StocktakeItemRow
-									item={lastItem}
-									editable
-									focusWeight={weighMode && focusTick > 0}
-									oncount={(item, gross, condition) =>
-										count({ spool_id: item.spool_id ?? 0 }, gross, true, condition)}
-									onpatch={patch}
-									onundo={undo}
-								/>
-							{/key}
-						</div>
-					{/if}
 				</Card>
 			</section>
 		{/if}
@@ -496,6 +495,8 @@
 					<StocktakeItemRow
 						{item}
 						{editable}
+						highlight={item.id === lastItemId}
+						focusToken={weighMode && item.id === lastItemId ? focusTick : 0}
 						oncount={(it, gross, condition) => count({ spool_id: it.spool_id ?? 0 }, gross, true, condition)}
 						onpatch={patch}
 						onundo={undo}
@@ -761,13 +762,6 @@
 		height: 18px;
 		flex: none;
 		accent-color: var(--accent);
-	}
-	.last {
-		border-top: 1px solid var(--border-soft);
-		padding-top: 8px;
-	}
-	.last .label {
-		padding: 0 14px;
 	}
 
 	.filters {
