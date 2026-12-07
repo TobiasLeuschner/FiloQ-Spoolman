@@ -221,6 +221,76 @@ class Tag(Base):
     added: Mapped[datetime] = mapped_column()
 
 
+class Stocktake(Base):
+    """A stocktake: checking that the spools the database lists are where it says they are.
+
+    A stocktake covers either some locations or all of them. When it is started, every
+    spool it covers gets a row in `stocktake_item` with what the database expected at that
+    moment, so the counted values can be compared against that snapshot even if the spool
+    changes while the stocktake is open. Items are added for spools found that the snapshot
+    did not expect (found here, but listed elsewhere).
+
+    `locations` is a JSON array of location names, or null for every location. Locations are
+    strings on a spool rather than rows (see `LocationField`), so there is nothing to point a
+    foreign key at; the empty string stands for spools without a location.
+
+    `status` is a string rather than an enum, for the same reason as `Tag.target_type`:
+    open, finished or cancelled. See `spoolman.database.stocktake`.
+    """
+
+    __tablename__ = "stocktake"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    created: Mapped[datetime] = mapped_column()
+    finished: Mapped[datetime | None] = mapped_column()
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    locations: Mapped[str | None] = mapped_column(Text(), comment="JSON array of location names. Null for all.")
+    comment: Mapped[str | None] = mapped_column(String(1024))
+    weight_tolerance: Mapped[float] = mapped_column(comment="Allowed weight deviation in grams.")
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    finished_by: Mapped[str | None] = mapped_column(String(64))
+    items: Mapped[list["StocktakeItem"]] = relationship(
+        back_populates="stocktake",
+        cascade="save-update, merge, delete, delete-orphan",
+        lazy="selectin",
+        order_by="StocktakeItem.id",
+    )
+
+
+class StocktakeItem(Base):
+    """One spool in a stocktake: what was expected of it, and what was counted.
+
+    The `expected_*` columns are a snapshot taken when the stocktake started (or when an
+    unexpected spool was counted), so a finished stocktake still reports what it found even
+    after the spool has changed or been deleted. That is also why `spool_id` is nullable and
+    set to null rather than cascading when the spool is deleted, and why the spool's label is
+    copied rather than joined.
+    """
+
+    __tablename__ = "stocktake_item"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    stocktake_id: Mapped[int] = mapped_column(ForeignKey("stocktake.id", ondelete="CASCADE"), index=True)
+    stocktake: Mapped["Stocktake"] = relationship(back_populates="items")
+    spool_id: Mapped[int | None] = mapped_column(ForeignKey("spool.id", ondelete="SET NULL"), index=True)
+    spool_label: Mapped[str | None] = mapped_column(String(256))
+    expected: Mapped[bool] = mapped_column(comment="Whether the spool was in the stocktake's snapshot.")
+    expected_location: Mapped[str | None] = mapped_column(String(64))
+    expected_weight: Mapped[float | None] = mapped_column(comment="Remaining filament weight, grams.")
+    expected_value: Mapped[float | None] = mapped_column(comment="Value of the remaining filament.")
+    status: Mapped[str] = mapped_column(String(16), comment="pending, found or missing.")
+    counted: Mapped[datetime | None] = mapped_column()
+    counted_by: Mapped[str | None] = mapped_column(String(64))
+    found_location: Mapped[str | None] = mapped_column(String(64))
+    measured_gross_weight: Mapped[float | None] = mapped_column(comment="Spool and filament, as weighed.")
+    measured_weight: Mapped[float | None] = mapped_column(comment="Remaining filament derived from the gross weight.")
+    condition: Mapped[str | None] = mapped_column(String(32))
+    note: Mapped[str | None] = mapped_column(String(1024))
+    action: Mapped[str | None] = mapped_column(String(32), comment="Location correction chosen for this item.")
+    apply_weight: Mapped[bool | None] = mapped_column(comment="Whether to apply the measured weight.")
+    applied: Mapped[str | None] = mapped_column(String(128), comment="Corrections applied when finished.")
+
+
 # The authentication tables below are all prefixed `auth_`, because `user` and `session`
 # are reserved words in PostgreSQL and MySQL and quoting them at every call site is a
 # footgun not worth taking.

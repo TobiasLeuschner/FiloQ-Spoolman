@@ -33,6 +33,7 @@ from . import (
     search,
     setting,
     spool,
+    stocktake,
     tag,
     users,
     vendor,
@@ -169,6 +170,7 @@ app.include_router(externaldb.router)
 app.include_router(export.router)
 app.include_router(search.router)
 app.include_router(tag.router)
+app.include_router(stocktake.router)
 app.include_router(migration.router)
 
 

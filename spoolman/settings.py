@@ -93,3 +93,12 @@ register_setting("auth_anonymous_read", SettingType.BOOLEAN, json.dumps(obj=Fals
 # deployment parameter, and changing it should not need a restart. Not a secret: it says
 # nothing about what is in the log.
 register_setting("auth_audit_retention_days", SettingType.NUMBER, json.dumps(90))
+
+# Stocktakes (see spoolman.database.stocktake). The tolerance is how far a weighed spool may be
+# off from what the database expects, in grams, before it is reported as a deviation; it is
+# copied onto each stocktake when it starts. The interval is how many days may pass between two
+# stocktakes of a location before one is due, zero turning the reminder off. Locations can
+# override it in stocktake_location_intervals, a map of location name to days.
+register_setting("stocktake_weight_tolerance", SettingType.NUMBER, json.dumps(20))
+register_setting("stocktake_interval_days", SettingType.NUMBER, json.dumps(0))
+register_setting("stocktake_location_intervals", SettingType.OBJECT, json.dumps({}))
