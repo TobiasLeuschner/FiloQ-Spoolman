@@ -58,6 +58,11 @@ GATED_ROUTES: list[tuple[str, str, str]] = [
     # heard from.
     ("GET", "/location/somewhere", "read"),
     ("GET", "/tag/reader", "read"),
+    # Stocktakes: looking at them, their due dates and their CSV report is browsing.
+    ("GET", "/stocktake", "read"),
+    ("GET", "/stocktake/due", "read"),
+    ("GET", "/stocktake/1", "read"),
+    ("GET", "/stocktake/1/export.csv", "read"),
     # Changing one's own password needs a real signed-in user, not merely read rights,
     # but the level recorded on the gate is read.
     ("POST", "/auth/password", "read"),
@@ -84,6 +89,14 @@ GATED_ROUTES: list[tuple[str, str, str]] = [
     ("POST", "/filament/1/tag", "edit"),
     ("DELETE", "/filament/1/tag/04A1B2C3", "edit"),
     ("POST", "/tag/scan", "edit"),
+    # Counting and finishing a stocktake: finishing changes spools (archives, moves,
+    # stores weights), the same as editing them does.
+    ("POST", "/stocktake", "edit"),
+    ("POST", "/stocktake/1/count", "edit"),
+    ("PATCH", "/stocktake/1/item/1", "edit"),
+    ("DELETE", "/stocktake/1/item/1/count", "edit"),
+    ("POST", "/stocktake/1/finish", "edit"),
+    ("POST", "/stocktake/1/cancel", "edit"),
     # -- manage -----------------------------------------------------------------
     ("POST", "/filament", "manage"),
     ("POST", "/spool", "manage"),
@@ -91,6 +104,8 @@ GATED_ROUTES: list[tuple[str, str, str]] = [
     ("DELETE", "/filament/1", "manage"),
     ("DELETE", "/spool/1", "manage"),
     ("DELETE", "/vendor/1", "manage"),
+    # Deleting a stocktake erases history, so it sits with the other deletions.
+    ("DELETE", "/stocktake/1", "manage"),
     ("POST", "/setting/currency", "manage"),
     ("POST", "/field/spool/some_field", "manage"),
     ("DELETE", "/field/spool/some_field", "manage"),
@@ -162,6 +177,13 @@ def _template(path: str) -> str:
         "/auth/user/1/revoke-sessions": "/auth/user/{user_id}/revoke-sessions",
         "/auth/user/1/password": "/auth/user/{user_id}/password",
         "/auth/user/1": "/auth/user/{user_id}",
+        "/stocktake/1": "/stocktake/{stocktake_id}",
+        "/stocktake/1/export.csv": "/stocktake/{stocktake_id}/export.csv",
+        "/stocktake/1/count": "/stocktake/{stocktake_id}/count",
+        "/stocktake/1/item/1": "/stocktake/{stocktake_id}/item/{item_id}",
+        "/stocktake/1/item/1/count": "/stocktake/{stocktake_id}/item/{item_id}/count",
+        "/stocktake/1/finish": "/stocktake/{stocktake_id}/finish",
+        "/stocktake/1/cancel": "/stocktake/{stocktake_id}/cancel",
     }
     return replacements.get(path, path)
 
@@ -187,9 +209,9 @@ def test_every_gated_route_is_listed() -> None:
     user administration, two for the audit log. FiloQ Spoolman adds ten: location
     lookup, the reader list, the spool field rename, linking and unlinking NFC tags on
     spools and filaments, and reporting a scan, plus two for migrating from another
-    instance.
+    instance, and eleven for stocktakes.
     """
-    assert len(GATED_ROUTES) == 63
+    assert len(GATED_ROUTES) == 74
 
 
 @pytest.mark.parametrize(
