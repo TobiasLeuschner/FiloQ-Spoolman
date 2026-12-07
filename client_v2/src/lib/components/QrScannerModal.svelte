@@ -2,7 +2,7 @@
 	import type QrScanner from 'qr-scanner';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { parseSpoolCode } from '$lib/utils/spoolCode';
+	import { parseSpoolCode, type ScannedRef } from '$lib/utils/spoolCode';
 	import {
 		type Camera,
 		rememberCamera,
@@ -16,8 +16,15 @@
 	interface Props {
 		open: boolean;
 		onclose?: () => void;
+		/**
+		 * Take every decoded Spoolman code instead of opening it in the Library. The
+		 * scanner stays open and keeps scanning, so a stocktake can count spool after
+		 * spool; the camera sees a code many times a second, so repeats are the
+		 * caller's to ignore.
+		 */
+		ondecode?: (ref: ScannedRef) => void;
 	}
-	let { open, onclose }: Props = $props();
+	let { open, onclose, ondecode }: Props = $props();
 
 	let video = $state<HTMLVideoElement | null>(null);
 	let error = $state<string | null>(null);
@@ -74,6 +81,10 @@
 	function onDecode(result: QrScanner.ScanResult) {
 		const ref = parseSpoolCode(result.data);
 		if (ref === null) return;
+		if (ondecode) {
+			ondecode(ref);
+			return;
+		}
 		close();
 		goto(resolve(`/?sel=${ref.kind}:${ref.id}`));
 	}

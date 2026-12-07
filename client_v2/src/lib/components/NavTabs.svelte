@@ -24,6 +24,7 @@
 		{ href: '/', label: m['nav.library'] },
 		{ href: '/dashboard', label: m['dashboard.dashboard'] },
 		{ href: '/labels', label: m['nav.labels'] },
+		{ href: '/stocktake', label: m['nav.stocktake'] },
 		{ href: '/settings', label: m['settings.header'] }
 	];
 

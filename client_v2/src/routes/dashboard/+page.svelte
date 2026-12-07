@@ -3,6 +3,7 @@
 	   Every href below comes from a src/lib/library/params.ts helper, which already
 	   resolves against the deploy base path; resolving again would double-apply it. */
 	import Swatch from '$components/Swatch.svelte';
+	import StocktakeDueBanner from '$components/stocktake/StocktakeDueBanner.svelte';
 	import type { Spool } from '$lib/types';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
@@ -635,6 +636,7 @@
 </svelte:head>
 
 <div class="page scroll-y">
+	<StocktakeDueBanner />
 	<div class="head">
 		<span class="title">{m['dashboard.dashboard']()}</span>
 
