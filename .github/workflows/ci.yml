@@ -454,8 +454,11 @@ jobs:
       - name: Take client_v2 screenshots
         env:
           # Argos is optional in this fork: link the repo on argos-ci.com and set the
-          # repository variable ARGOS_ENABLED=true to upload the screenshots.
+          # repository variable ARGOS_ENABLED=true to upload the screenshots. The
+          # project token (secret ARGOS_TOKEN) is used when set; without it the
+          # reporter authenticates via OIDC, which needs the repo linked in Argos.
           ARGOS_UPLOAD: ${{ vars.ARGOS_ENABLED == 'true' && !startsWith(github.ref, 'refs/tags/') && '1' || '' }}
+          ARGOS_TOKEN: ${{ secrets.ARGOS_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd tests_frontend_v2
