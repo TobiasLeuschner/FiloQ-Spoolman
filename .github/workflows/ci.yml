@@ -721,6 +721,105 @@ jobs:
       - name: Stop Spoolman
         if: always()
         run: docker rm -f spoolman-smoke
+
+  #
+  # Post the results of this run on the branch's open pull request, as one comment
+  # that every later push updates. Same-repo PRs are tested by the push run (the
+  # pull_request run skips its jobs), so the push run looks the PR up by branch.
+  # PRs from forks get no comment: their token cannot write to this repo.
+  #
+  pr-summary:
+    needs:
+      [
+        style,
+        build-client,
+        build-amd64,
+        build-tester,
+        test,
+        test-auth,
+        test-frontend,
+        test-frontend-v2,
+        build-arm64,
+        build-armv7,
+        test-multiarch-smoke,
+      ]
+    # !cancelled(), not always(): a run cancelled by a newer push must not overwrite
+    # the newer run's comment.
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - name: Comment the results on the pull request
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const branch = context.ref.replace('refs/heads/', '');
+            const { data: prs } = await github.rest.pulls.list({
+              owner, repo, state: 'open', head: `${owner}:${branch}`
+            });
+            if (prs.length === 0) {
+              core.info(`No open pull request for ${branch}, nothing to comment on.`);
+              return;
+            }
+
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              owner, repo, run_id: context.runId, per_page: 100
+            });
+            const icon = {
+              success: '✅', failure: '❌', cancelled: '⏹️', skipped: '⏭️', timed_out: '⌛'
+            };
+            const rows = [];
+            const failures = [];
+            for (const job of jobs) {
+              if (job.name === 'pr-summary') continue;
+              const conclusion = job.conclusion ?? job.status;
+              const minutes = job.started_at && job.completed_at
+                ? Math.max(1, Math.round((new Date(job.completed_at) - new Date(job.started_at)) / 60000)) + ' min'
+                : '';
+              rows.push(`| ${icon[conclusion] ?? '❔'} | [${job.name}](${job.html_url}) | ${conclusion} | ${minutes} |`);
+              if (conclusion === 'failure' || conclusion === 'timed_out') {
+                const steps = (job.steps ?? [])
+                  .filter((s) => s.conclusion === 'failure')
+                  .map((s) => s.name);
+                failures.push(`- **${job.name}**${steps.length ? ': ' + steps.join(', ') : ''}`);
+              }
+            }
+
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const sha = context.sha.slice(0, 7);
+            const failed = failures.length > 0;
+            const marker = '<!-- filoq-ci-summary -->';
+            const body = [
+              marker,
+              `## ${failed ? '❌ CI failed' : '✅ CI passed'} for ${sha}`,
+              '',
+              '| | Job | Result | Time |',
+              '|---|---|---|---|',
+              ...rows,
+              '',
+              ...(failed ? ['**Failed steps**', '', ...failures, ''] : []),
+              `[Full run, logs and artifacts](${runUrl}) · updated on every push`
+            ].join('\n');
+
+            for (const pr of prs) {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: pr.number, per_page: 100
+              });
+              const existing = comments.find(
+                (c) => c.user?.type === 'Bot' && c.body?.startsWith(marker)
+              );
+              if (existing) {
+                await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+                core.info(`Updated the comment on #${pr.number}`);
+              } else {
+                await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+                core.info(`Commented on #${pr.number}`);
+              }
+            }
   #
   # Release images GHCR and Docker Hub if tests pass
   # Don't run this for pull requests
