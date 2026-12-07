@@ -80,7 +80,7 @@ class StocktakeItem(BaseModel):
     )
     weight_deviates: bool = Field(description="Whether the deviation is larger than the stocktake's tolerance.")
     misplaced: bool = Field(description="Whether the spool was found somewhere other than the database says.")
-    condition: str | None = Field(None, description="Condition of the spool, e.g. ok, damp, damaged, needs_drying.")
+    condition: str | None = Field(None, description="Condition, e.g. new, ok, damp, damaged, needs_drying.")
     note: str | None = Field(None, description="Free text note.")
     action: ItemAction | None = Field(
         None,
@@ -255,7 +255,12 @@ class CountParameters(BaseModel):
         ge=0,
         description="The spool's weight off the scale, empty spool included, in grams.",
     )
-    condition: str | None = Field(None, max_length=CONDITION_MAX, description="Condition, e.g. ok, damp, damaged.")
+    condition: str | None = Field(
+        None,
+        max_length=CONDITION_MAX,
+        description="Condition, e.g. ok, damp, damaged. `new` marks a sealed spool: unless it is weighed it is "
+        "taken to be full, and finishing can reset it to unused.",
+    )
     note: str | None = Field(None, max_length=NOTE_MAX, description="Free text note.")
 
     @model_validator(mode="after")

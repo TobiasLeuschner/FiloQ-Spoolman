@@ -167,7 +167,7 @@
 			: [...list, item];
 	}
 
-	async function count(input: CodeInput, grossWeight?: number, fromList = false) {
+	async function count(input: CodeInput, grossWeight?: number, fromList = false, condition?: string) {
 		if (!editable) return;
 		const key = 'spool_id' in input ? `spool:${input.spool_id}` : `uid:${input.tag_uid}`;
 		// A list click or a weight is deliberate; a scan may be the same code seen again.
@@ -176,7 +176,8 @@
 			const item = await countSpool(id, {
 				...input,
 				location: here === EXPECTED ? undefined : here,
-				gross_weight: grossWeight
+				gross_weight: grossWeight,
+				condition
 			});
 			upsert(item);
 			lastItemId = item.id;
@@ -464,7 +465,8 @@
 									item={lastItem}
 									editable
 									focusWeight={weighMode && focusTick > 0}
-									oncount={(item, gross) => count({ spool_id: item.spool_id ?? 0 }, gross, true)}
+									oncount={(item, gross, condition) =>
+										count({ spool_id: item.spool_id ?? 0 }, gross, true, condition)}
 									onpatch={patch}
 									onundo={undo}
 								/>
@@ -494,7 +496,7 @@
 					<StocktakeItemRow
 						{item}
 						{editable}
-						oncount={(it, gross) => count({ spool_id: it.spool_id ?? 0 }, gross, true)}
+						oncount={(it, gross, condition) => count({ spool_id: it.spool_id ?? 0 }, gross, true, condition)}
 						onpatch={patch}
 						onundo={undo}
 					/>

@@ -1,6 +1,12 @@
 <script lang="ts">
 	import Button from '$components/Button.svelte';
-	import { CONDITIONS, type ItemAction, type ItemPatch, type StocktakeItem } from '$lib/api/stocktake';
+	import {
+		CONDITION_NEW,
+		CONDITIONS,
+		type ItemAction,
+		type ItemPatch,
+		type StocktakeItem
+	} from '$lib/api/stocktake';
 	import { grams, locationLabel, signedGrams } from '$lib/stocktake/format';
 	import { resolve } from '$app/paths';
 	import * as m from '$lib/paraglide/messages';
@@ -9,8 +15,8 @@
 		item: StocktakeItem;
 		/** Whether the stocktake is open and this user may count. */
 		editable: boolean;
-		/** Count a pending spool, optionally with its gross weight. */
-		oncount: (item: StocktakeItem, grossWeight?: number) => void;
+		/** Count a pending spool, optionally with its gross weight or a condition. */
+		oncount: (item: StocktakeItem, grossWeight?: number, condition?: string) => void;
 		onpatch: (item: StocktakeItem, patch: ItemPatch) => void;
 		onundo: (item: StocktakeItem) => void;
 		/** Put the cursor in the weight field, for weighing right after a scan. */
@@ -33,7 +39,14 @@
 	let actions = $derived<ItemAction[]>(
 		missingOrPending ? ['keep', 'archive', 'clear_location'] : item.misplaced ? ['keep', 'move'] : []
 	);
-	let canApplyWeight = $derived(found && item.measured_gross_weight !== undefined);
+	// Counted as new and not weighed: taken to be full rather than measured.
+	let newUnweighed = $derived(item.condition === CONDITION_NEW && item.measured_gross_weight === undefined);
+	let canApplyWeight = $derived(found && (item.measured_gross_weight !== undefined || newUnweighed));
+
+	function conditionChanged(value: string) {
+		if (found) onpatch(item, { condition: value || null });
+		else if (value) oncount(item, undefined, value);
+	}
 
 	function weightChanged(value: string) {
 		const trimmed = value.trim();
@@ -123,7 +136,9 @@
 		{/if}
 		{#if item.measured_weight !== undefined}
 			<div class="meta">
-				{m['stocktake.item.measured']()}: {grams(item.measured_weight)}
+				{newUnweighed ? m['stocktake.item.newFull']() : m['stocktake.item.measured']()}: {grams(
+					item.measured_weight
+				)}
 				<span class:dev={item.weight_deviates}>({signedGrams(item.weight_deviation)})</span>
 			</div>
 		{/if}
@@ -135,8 +150,7 @@
 				class="sel"
 				value={item.condition ?? ''}
 				aria-label={m['stocktake.item.condition']()}
-				onchange={(e) => onpatch(item, { condition: e.currentTarget.value || null })}
-				disabled={!found}
+				onchange={(e) => conditionChanged(e.currentTarget.value)}
 			>
 				<option value="">{m['stocktake.item.condition']()}: {m['stocktake.condition.none']()}</option>
 				{#each CONDITIONS as condition (condition)}
@@ -201,6 +215,11 @@
 				<Button variant="ghost" onclick={() => onundo(item)}>{m['stocktake.item.undo']()}</Button>
 			{:else}
 				<Button variant="outline" onclick={() => oncount(item)}>{m['stocktake.item.markFound']()}</Button>
+				<Button
+					variant="ghost"
+					title={m['stocktake.item.markNewHelp']()}
+					onclick={() => oncount(item, undefined, CONDITION_NEW)}>{m['stocktake.item.markNew']()}</Button
+				>
 			{/if}
 		</div>
 	{/if}
@@ -301,6 +320,7 @@
 	}
 	.buttons {
 		display: flex;
+		gap: 4px;
 		justify-content: flex-end;
 	}
 	.num,
