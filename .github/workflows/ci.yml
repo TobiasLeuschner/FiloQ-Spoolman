@@ -778,17 +778,20 @@ jobs:
             const rows = [];
             const failures = [];
             for (const job of jobs) {
-              if (job.name === 'pr-summary') continue;
+              // Itself, and the publish jobs that run beside it, have no result yet.
+              if (job.name === 'pr-summary' || job.name.startsWith('publish-')) continue;
               const conclusion = job.conclusion ?? job.status;
+              // "test-multiarch-smoke (arm64, linux/arm64, ...)" -> "test-multiarch-smoke (arm64)"
+              const name = job.name.replace(/ \(([^,)]+)[^)]*\)$/, ' ($1)');
               const minutes = job.started_at && job.completed_at
                 ? Math.max(1, Math.round((new Date(job.completed_at) - new Date(job.started_at)) / 60000)) + ' min'
                 : '';
-              rows.push(`| ${icon[conclusion] ?? '❔'} | [${job.name}](${job.html_url}) | ${conclusion} | ${minutes} |`);
+              rows.push(`| ${icon[conclusion] ?? '❔'} | [${name}](${job.html_url}) | ${conclusion} | ${minutes} |`);
               if (conclusion === 'failure' || conclusion === 'timed_out') {
                 const steps = (job.steps ?? [])
                   .filter((s) => s.conclusion === 'failure')
                   .map((s) => s.name);
-                failures.push(`- **${job.name}**${steps.length ? ': ' + steps.join(', ') : ''}`);
+                failures.push(`- **${name}**${steps.length ? ': ' + steps.join(', ') : ''}`);
               }
             }
 
