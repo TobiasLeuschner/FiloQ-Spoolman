@@ -99,6 +99,7 @@
 							<th class="id">#</th>
 							<th>{m['stocktake.count.code']()}</th>
 							<th class="num">{m['stocktake.item.expectedWeight']()}</th>
+							<th class="box">{m['stocktake.item.markNew']()}</th>
 							<th class="write">{m['stocktake.item.gross']()}</th>
 							<th class="write wide">{m['stocktake.print.remark']()}</th>
 						</tr>
@@ -110,6 +111,7 @@
 								<td class="id">{item.spool_id ?? ''}</td>
 								<td>{item.spool_label?.replace(/^#\d+\s*/, '') ?? ''}</td>
 								<td class="num">{grams(item.expected_weight)}</td>
+								<td class="box"><span class="tick">{item.condition === 'new' ? '✓' : ''}</span></td>
 								<td class="write">
 									{item.measured_gross_weight !== undefined ? grams(item.measured_gross_weight) : ''}
 								</td>
@@ -282,7 +284,7 @@
 		height: 16pt;
 	}
 	.box {
-		width: 16pt;
+		width: 18pt;
 		text-align: center;
 	}
 	.tick {

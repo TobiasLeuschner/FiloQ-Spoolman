@@ -14,8 +14,12 @@ export type ItemStatus = 'pending' | 'found' | 'missing';
 export type ItemAction = 'keep' | 'archive' | 'clear_location' | 'move';
 export type MissingAction = 'keep' | 'archive' | 'clear_location';
 
-/** The conditions offered for a spool. The server takes any short string. */
-export const CONDITIONS = ['ok', 'damp', 'needs_drying', 'damaged', 'tangled'] as const;
+/**
+ * The conditions offered for a spool. The server takes any short string; `new` is the
+ * one it acts on: a sealed spool that is not weighed counts as full.
+ */
+export const CONDITIONS = ['new', 'ok', 'damp', 'needs_drying', 'damaged', 'tangled'] as const;
+export const CONDITION_NEW = 'new';
 
 export interface StocktakeItem {
 	id: number;

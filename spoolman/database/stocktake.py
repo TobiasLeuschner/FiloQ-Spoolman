@@ -53,6 +53,10 @@ MISSING_ACTIONS = (ACTION_KEEP, ACTION_ARCHIVE, ACTION_CLEAR_LOCATION)
 FOUND_ACTIONS = (ACTION_KEEP, ACTION_MOVE)
 ACTIONS = (*MISSING_ACTIONS, ACTION_MOVE)
 
+# A spool still sealed: full, so there is nothing to weigh. Counting it as new records
+# its full weight as what was found, and applying that resets it to unused.
+CONDITION_NEW = "new"
+
 LABEL_MAX = 256
 USER_MAX = 64
 
@@ -313,6 +317,7 @@ async def count(
         item.condition = condition or None
     if note is not None:
         item.note = note or None
+    _sync_new(item, spool)
     await db.commit()
     return item
 
@@ -320,6 +325,26 @@ async def count(
 def _measure(item: models.StocktakeItem, spool: models.Spool, gross_weight: float) -> None:
     item.measured_gross_weight = gross_weight
     item.measured_weight = max(gross_weight - tare_weight(spool), 0)
+
+
+def full_weight(spool: models.Spool) -> float | None:
+    """Return what a spool holds when full: its initial weight, or its filament's."""
+    return spool.initial_weight if spool.initial_weight is not None else spool.filament.weight
+
+
+def is_new(item: models.StocktakeItem) -> bool:
+    """Whether a spool was counted as new and not weighed, so it is taken to be full."""
+    return item.condition == CONDITION_NEW and item.measured_gross_weight is None
+
+
+def _sync_new(item: models.StocktakeItem, spool: models.Spool) -> None:
+    """Keep the found weight of an unweighed spool in step with whether it is marked new.
+
+    A weighing always wins: the scale is better evidence than the label.
+    """
+    if item.measured_gross_weight is not None:
+        return
+    item.measured_weight = full_weight(spool) if item.condition == CONDITION_NEW else None
 
 
 async def update_item(
@@ -335,19 +360,22 @@ async def update_item(
     """
     _open(stocktake)
     item = _item(stocktake, item_id)
+    spool = await _load_spool(db, item.spool_id) if item.spool_id is not None else None
     for key, value in data.items():
         if key == "gross_weight":
             if value is None:
                 item.measured_gross_weight = None
                 item.measured_weight = None
-            elif item.spool_id is not None:
-                _measure(item, await _load_spool(db, item.spool_id), value)
+            elif spool is not None:
+                _measure(item, spool, value)
         elif key == "found_location":
             item.found_location = _loc(value) if value is not None else None
         elif key in ("condition", "note", "action"):
             setattr(item, key, value or None)
         elif key == "apply_weight":
             item.apply_weight = value
+    if spool is not None:
+        _sync_new(item, spool)
     await db.commit()
     return item
 
@@ -429,17 +457,8 @@ async def finish(
             apply_weight = item.apply_weight
             if apply_weight is None:
                 apply_weight = defaults.apply_weights and deviates(item, stocktake.weight_tolerance)
-            if apply_weight and item.measured_gross_weight is not None:
-                # measure() updates used_weight with a bulk UPDATE, which leaves the copy
-                # already in this session expired, and the change event it sends would then
-                # try to lazy-load it outside of a greenlet. Let it load the spool afresh.
-                db.expunge(spool)
-                try:
-                    await spool_db.measure(db, spool.id, item.measured_gross_weight)
-                    applied.append("weight")
-                except SpoolMeasureError:
-                    logger.warning("Stocktake %d: could not apply the weight of spool %d.", stocktake.id, spool.id)
-                    applied.append("weight_failed")
+            if apply_weight:
+                applied += await _apply_weight(db, stocktake, item, spool)
         item.applied = ",".join(applied) or None
 
     stocktake.status = STATUS_FINISHED
@@ -447,6 +466,32 @@ async def finish(
     stocktake.finished_by = _user(username)
     await db.commit()
     return stocktake
+
+
+async def _apply_weight(
+    db: AsyncSession,
+    stocktake: models.Stocktake,
+    item: models.StocktakeItem,
+    spool: models.Spool,
+) -> list[str]:
+    """Store what was found: full for a spool counted as new, otherwise the weighing."""
+    if is_new(item):
+        if not spool.used_weight:
+            return []
+        await spool_db.update(db=db, spool_id=spool.id, data={"used_weight": 0})
+        return ["weight"]
+    if item.measured_gross_weight is None:
+        return []
+    # measure() updates used_weight with a bulk UPDATE, which leaves the copy already in
+    # this session expired, and the change event it sends would then try to lazy-load it
+    # outside of a greenlet. Let it load the spool afresh.
+    db.expunge(spool)
+    try:
+        await spool_db.measure(db, spool.id, item.measured_gross_weight)
+    except SpoolMeasureError:
+        logger.warning("Stocktake %d: could not apply the weight of spool %d.", stocktake.id, spool.id)
+        return ["weight_failed"]
+    return ["weight"]
 
 
 async def _apply_missing(

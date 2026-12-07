@@ -290,3 +290,52 @@ async def test_due(db: AsyncSession):
 
     later = {d.location: d for d in await st.due(db, now=NOW + timedelta(days=31))}
     assert later["Shelf A"].due
+
+
+@pytest.mark.asyncio
+async def test_new_spool_counts_as_full(db: AsyncSession):
+    spools = await _spools(db)
+    stocktake = await st.create(db=db, locations=["Shelf A"], comment=None, weight_tolerance=20, username=None)
+
+    # a1 has 200 g used in the database, but is found sealed.
+    item = await st.count(
+        db=db,
+        stocktake=stocktake,
+        spool_id=spools["a1"].id,
+        location=None,
+        gross_weight=None,
+        condition=st.CONDITION_NEW,
+        note=None,
+        username=None,
+    )
+    assert item.measured_weight == 1000
+    assert st.weight_deviation(item) == 200
+    assert st.deviates(item, stocktake.weight_tolerance)
+
+    # Taking the mark back drops the weight it implied.
+    await st.update_item(db=db, stocktake=stocktake, item_id=item.id, data={"condition": None})
+    assert item.measured_weight is None
+    await st.update_item(db=db, stocktake=stocktake, item_id=item.id, data={"condition": st.CONDITION_NEW})
+
+    await st.finish(db=db, stocktake=stocktake, defaults=st.FinishDefaults(), username=None)
+
+    assert item.applied == "weight"
+    assert (await spool_db.get_by_id(db, spools["a1"].id)).used_weight == 0
+
+
+@pytest.mark.asyncio
+async def test_a_weighing_beats_the_new_mark(db: AsyncSession):
+    spools = await _spools(db)
+    stocktake = await st.create(db=db, locations=["Shelf A"], comment=None, weight_tolerance=20, username=None)
+    item = await st.count(
+        db=db,
+        stocktake=stocktake,
+        spool_id=spools["a1"].id,
+        location=None,
+        gross_weight=1150,
+        condition=st.CONDITION_NEW,
+        note=None,
+        username=None,
+    )
+    assert item.measured_weight == 900  # 1150 g minus the filament's 250 g tare
+    assert not st.is_new(item)

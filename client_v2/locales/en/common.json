@@ -1002,5 +1002,9 @@
     "stocktake.print.countedBy": "Counted by",
     "stocktake.print.date": "Date",
     "stocktake.print.buttonChecklist": "Print checklist",
-    "stocktake.print.buttonReport": "Print report / PDF"
+    "stocktake.print.buttonReport": "Print report / PDF",
+    "stocktake.condition.new": "New (sealed)",
+    "stocktake.item.markNew": "New",
+    "stocktake.item.markNewHelp": "Found and still sealed: counts as full, no need to weigh it.",
+    "stocktake.item.newFull": "Full (new)"
 }

@@ -1009,5 +1009,9 @@
     "stocktake.print.countedBy": "Gezählt von",
     "stocktake.print.date": "Datum",
     "stocktake.print.buttonChecklist": "Zählliste drucken",
-    "stocktake.print.buttonReport": "Bericht drucken / PDF"
+    "stocktake.print.buttonReport": "Bericht drucken / PDF",
+    "stocktake.condition.new": "Neu (ungeöffnet)",
+    "stocktake.item.markNew": "Neu",
+    "stocktake.item.markNewHelp": "Gefunden und noch originalverpackt: zählt als voll, wiegen nicht nötig.",
+    "stocktake.item.newFull": "Voll (neu)"
 }
