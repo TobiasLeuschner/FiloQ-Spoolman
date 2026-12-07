@@ -5,6 +5,7 @@
 	import ProgressBar from '$components/ProgressBar.svelte';
 	import QrScannerModal from '$components/QrScannerModal.svelte';
 	import StocktakeItemRow from './StocktakeItemRow.svelte';
+	import StocktakePrint from './StocktakePrint.svelte';
 	import {
 		cancelStocktake,
 		countSpool,
@@ -327,215 +328,221 @@
 {:else if failed && !stocktake}
 	<p class="notice">{m['stocktake.loadFailed']()}</p>
 {:else if stocktake}
-	<header class="head">
-		<div>
-			<h1>
-				{m['stocktake.header']()}: {scopeLabel(stocktake.locations)}
-				<span class="badge {stocktake.status}">{m[`stocktake.status.${stocktake.status}`]()}</span>
-			</h1>
-			<div class="dim small">
-				{stocktake.created_by
-					? m['stocktake.startedBy']({ date: formatDateTime(stocktake.created), user: stocktake.created_by })
-					: m['stocktake.started']({ date: formatDateTime(stocktake.created) })}
-				{#if stocktake.finished && stocktake.status === 'finished'}
-					·
-					{stocktake.finished_by
-						? m['stocktake.finishedBy']({
-								date: formatDateTime(stocktake.finished),
-								user: stocktake.finished_by
+	<div class="print-only"><StocktakePrint {stocktake} /></div>
+	<div class="screen">
+		<header class="head">
+			<div>
+				<h1>
+					{m['stocktake.header']()}: {scopeLabel(stocktake.locations)}
+					<span class="badge {stocktake.status}">{m[`stocktake.status.${stocktake.status}`]()}</span>
+				</h1>
+				<div class="dim small">
+					{stocktake.created_by
+						? m['stocktake.startedBy']({
+								date: formatDateTime(stocktake.created),
+								user: stocktake.created_by
 							})
-						: m['stocktake.finishedOn']({ date: formatDateTime(stocktake.finished) })}
-				{/if}
-				· ±{stocktake.weight_tolerance} g
+						: m['stocktake.started']({ date: formatDateTime(stocktake.created) })}
+					{#if stocktake.finished && stocktake.status === 'finished'}
+						·
+						{stocktake.finished_by
+							? m['stocktake.finishedBy']({
+									date: formatDateTime(stocktake.finished),
+									user: stocktake.finished_by
+								})
+							: m['stocktake.finishedOn']({ date: formatDateTime(stocktake.finished) })}
+					{/if}
+					· ±{stocktake.weight_tolerance} g
+				</div>
+				{#if stocktake.comment}<div class="comment">{stocktake.comment}</div>{/if}
 			</div>
-			{#if stocktake.comment}<div class="comment">{stocktake.comment}</div>{/if}
-		</div>
-		<div class="head-actions no-print">
-			<Button variant="outline" href={exportUrl(stocktake.id)}>
-				<Download size={14} />
-				{m['stocktake.report.csv']()}
-			</Button>
-			<Button variant="outline" onclick={() => window.print()}>
-				<Printer size={14} />
-				{m['stocktake.report.print']()}
-			</Button>
-		</div>
-	</header>
+			<div class="head-actions no-print">
+				<Button variant="outline" href={exportUrl(stocktake.id)}>
+					<Download size={14} />
+					{m['stocktake.report.csv']()}
+				</Button>
+				<Button variant="outline" onclick={() => window.print()}>
+					<Printer size={14} />
+					{open ? m['stocktake.print.buttonChecklist']() : m['stocktake.print.buttonReport']()}
+				</Button>
+			</div>
+		</header>
 
-	<div class="progress">
-		<ProgressBar value={progress} width="100%" height={6} />
-		<span class="dim small">
-			{m['stocktake.progress']({
-				found: stocktake.summary.found,
-				expected: stocktake.summary.expected
-			})}
-		</span>
-	</div>
-
-	<div class="stats">
-		{#each [['expected', stocktake.summary.expected], ['found', stocktake.summary.found], [stocktake.status === 'open' ? 'pending' : 'missing', stocktake.status === 'open' ? stocktake.summary.pending : stocktake.summary.missing], ['misplaced', stocktake.summary.misplaced], ['unexpected', stocktake.summary.unexpected], ['deviations', stocktake.summary.weight_deviations]] as [key, value] (key)}
-			<div class="stat">
-				<div class="stat-value">{value}</div>
-				<div class="stat-label">{m[`stocktake.summary.${key}` as 'stocktake.summary.found']()}</div>
-			</div>
-		{/each}
-		<div class="stat">
-			<div class="stat-value">{grams(stocktake.summary.found_weight)}</div>
-			<div class="stat-label">
-				{m['stocktake.summary.foundWeight']()} / {grams(stocktake.summary.expected_weight)}
-			</div>
+		<div class="progress">
+			<ProgressBar value={progress} width="100%" height={6} />
+			<span class="dim small">
+				{m['stocktake.progress']({
+					found: stocktake.summary.found,
+					expected: stocktake.summary.expected
+				})}
+			</span>
 		</div>
-		{#if stocktake.summary.expected_value > 0}
+
+		<div class="stats">
+			{#each [['expected', stocktake.summary.expected], ['found', stocktake.summary.found], [stocktake.status === 'open' ? 'pending' : 'missing', stocktake.status === 'open' ? stocktake.summary.pending : stocktake.summary.missing], ['misplaced', stocktake.summary.misplaced], ['unexpected', stocktake.summary.unexpected], ['deviations', stocktake.summary.weight_deviations]] as [key, value] (key)}
+				<div class="stat">
+					<div class="stat-value">{value}</div>
+					<div class="stat-label">{m[`stocktake.summary.${key}` as 'stocktake.summary.found']()}</div>
+				</div>
+			{/each}
 			<div class="stat">
-				<div class="stat-value">{settings.formatPrice(stocktake.summary.found_value)}</div>
+				<div class="stat-value">{grams(stocktake.summary.found_weight)}</div>
 				<div class="stat-label">
-					{m['stocktake.summary.foundValue']()} / {settings.formatPrice(stocktake.summary.expected_value)}
+					{m['stocktake.summary.foundWeight']()} / {grams(stocktake.summary.expected_weight)}
 				</div>
 			</div>
+			{#if stocktake.summary.expected_value > 0}
+				<div class="stat">
+					<div class="stat-value">{settings.formatPrice(stocktake.summary.found_value)}</div>
+					<div class="stat-label">
+						{m['stocktake.summary.foundValue']()} / {settings.formatPrice(stocktake.summary.expected_value)}
+					</div>
+				</div>
+			{/if}
+		</div>
+
+		{#if open && !auth.canEdit}
+			<p class="notice">{m['stocktake.readOnly']()}</p>
+		{/if}
+
+		{#if editable}
+			<section class="no-print">
+				<Card>
+					<div class="count">
+						<div class="count-row">
+							<label class="field">
+								<span class="label">{m['stocktake.count.here']()}</span>
+								<select class="sel" bind:value={here}>
+									<option value={EXPECTED}>{m['stocktake.count.hereExpected']()}</option>
+									{#each places as place (place)}
+										<option value={place}>{locationLabel(place)}</option>
+									{/each}
+								</select>
+							</label>
+							<form class="field grow" onsubmit={submitCode}>
+								<span class="label">{m['stocktake.count.code']()}</span>
+								<span class="code-row">
+									<input
+										bind:this={codeInput}
+										class="text"
+										type="text"
+										autocomplete="off"
+										autocapitalize="off"
+										spellcheck="false"
+										bind:value={code}
+										placeholder={m['stocktake.count.codePlaceholder']()}
+										aria-label={m['stocktake.count.code']()}
+									/>
+									<Button type="submit" disabled={!code.trim()}>{m['stocktake.count.add']()}</Button>
+								</span>
+							</form>
+						</div>
+						<p class="desc">{m['stocktake.count.hereDesc']()}</p>
+						<div class="count-row">
+							<Button variant="outline" onclick={() => (cameraOpen = true)}>
+								<ScanLine size={14} />
+								{m['stocktake.count.camera']()}
+							</Button>
+							{#if nfcSupported()}
+								<Button variant={phoneNfc ? 'primary' : 'outline'} onclick={togglePhoneNfc}>
+									<Nfc size={14} />
+									{phoneNfc ? m['stocktake.count.phoneNfcActive']() : m['stocktake.count.phoneNfc']()}
+								</Button>
+							{/if}
+							<label class="inline" title={m['stocktake.count.weighDesc']()}>
+								<input type="checkbox" bind:checked={weighMode} />
+								<span>{m['stocktake.count.weigh']()}</span>
+							</label>
+							<span class="dim small">{m['stocktake.count.relay']()}</span>
+						</div>
+					</div>
+					{#if lastItem}
+						<div class="last">
+							<div class="label">{m['stocktake.count.last']()}</div>
+							{#key focusTick}
+								<StocktakeItemRow
+									item={lastItem}
+									editable
+									focusWeight={weighMode && focusTick > 0}
+									oncount={(item, gross) => count({ spool_id: item.spool_id ?? 0 }, gross, true)}
+									onpatch={patch}
+									onundo={undo}
+								/>
+							{/key}
+						</div>
+					{/if}
+				</Card>
+			</section>
+		{/if}
+
+		<section>
+			<div class="filters no-print" role="tablist">
+				{#each ['all', 'pending', 'found', 'issues'] as const as f (f)}
+					<button
+						class="tab"
+						class:active={filter === f}
+						role="tab"
+						aria-selected={filter === f}
+						onclick={() => (filter = f)}
+					>
+						{m[`stocktake.filter.${f}`]()} <span class="dim">{filterCount(f)}</span>
+					</button>
+				{/each}
+			</div>
+			<Card divided>
+				{#each visible as item (item.id)}
+					<StocktakeItemRow
+						{item}
+						{editable}
+						oncount={(it, gross) => count({ spool_id: it.spool_id ?? 0 }, gross, true)}
+						onpatch={patch}
+						onundo={undo}
+					/>
+				{:else}
+					<div class="empty">{m['stocktake.filter.empty']()}</div>
+				{/each}
+			</Card>
+		</section>
+
+		{#if editable}
+			<section class="no-print">
+				<h2>{m['stocktake.finish.title']()}</h2>
+				<p class="desc">{m['stocktake.finish.desc']()}</p>
+				<Card divided>
+					<div class="setting">
+						<span class="setting-label">{m['stocktake.finish.missingAction']()}</span>
+						<select class="sel" bind:value={missingAction}>
+							<option value="keep">{m['stocktake.action.keep']()}</option>
+							<option value="archive">{m['stocktake.action.archive']()}</option>
+							<option value="clear_location">{m['stocktake.action.clear_location']()}</option>
+						</select>
+					</div>
+					<label class="setting">
+						<span>
+							<span class="setting-label">{m['stocktake.finish.moveMisplaced']()}</span>
+							<span class="desc block">{m['stocktake.finish.moveMisplacedDesc']()}</span>
+						</span>
+						<input type="checkbox" class="box" bind:checked={moveMisplaced} />
+					</label>
+					<label class="setting">
+						<span>
+							<span class="setting-label">{m['stocktake.finish.applyWeights']()}</span>
+							<span class="desc block">{m['stocktake.finish.applyWeightsDesc']()}</span>
+						</span>
+						<input type="checkbox" class="box" bind:checked={applyWeights} />
+					</label>
+					<div class="setting actions">
+						<Button variant="danger-ghost" disabled={busy} onclick={() => (confirmCancel = true)}>
+							{m['stocktake.cancel']()}
+						</Button>
+						<Button disabled={busy} onclick={() => (confirmFinish = true)}
+							>{m['stocktake.finish.button']()}</Button
+						>
+					</div>
+				</Card>
+			</section>
 		{/if}
 	</div>
-
-	{#if open && !auth.canEdit}
-		<p class="notice">{m['stocktake.readOnly']()}</p>
-	{/if}
-
-	{#if editable}
-		<section class="no-print">
-			<Card>
-				<div class="count">
-					<div class="count-row">
-						<label class="field">
-							<span class="label">{m['stocktake.count.here']()}</span>
-							<select class="sel" bind:value={here}>
-								<option value={EXPECTED}>{m['stocktake.count.hereExpected']()}</option>
-								{#each places as place (place)}
-									<option value={place}>{locationLabel(place)}</option>
-								{/each}
-							</select>
-						</label>
-						<form class="field grow" onsubmit={submitCode}>
-							<span class="label">{m['stocktake.count.code']()}</span>
-							<span class="code-row">
-								<input
-									bind:this={codeInput}
-									class="text"
-									type="text"
-									autocomplete="off"
-									autocapitalize="off"
-									spellcheck="false"
-									bind:value={code}
-									placeholder={m['stocktake.count.codePlaceholder']()}
-									aria-label={m['stocktake.count.code']()}
-								/>
-								<Button type="submit" disabled={!code.trim()}>{m['stocktake.count.add']()}</Button>
-							</span>
-						</form>
-					</div>
-					<p class="desc">{m['stocktake.count.hereDesc']()}</p>
-					<div class="count-row">
-						<Button variant="outline" onclick={() => (cameraOpen = true)}>
-							<ScanLine size={14} />
-							{m['stocktake.count.camera']()}
-						</Button>
-						{#if nfcSupported()}
-							<Button variant={phoneNfc ? 'primary' : 'outline'} onclick={togglePhoneNfc}>
-								<Nfc size={14} />
-								{phoneNfc ? m['stocktake.count.phoneNfcActive']() : m['stocktake.count.phoneNfc']()}
-							</Button>
-						{/if}
-						<label class="inline" title={m['stocktake.count.weighDesc']()}>
-							<input type="checkbox" bind:checked={weighMode} />
-							<span>{m['stocktake.count.weigh']()}</span>
-						</label>
-						<span class="dim small">{m['stocktake.count.relay']()}</span>
-					</div>
-				</div>
-				{#if lastItem}
-					<div class="last">
-						<div class="label">{m['stocktake.count.last']()}</div>
-						{#key focusTick}
-							<StocktakeItemRow
-								item={lastItem}
-								editable
-								focusWeight={weighMode && focusTick > 0}
-								oncount={(item, gross) => count({ spool_id: item.spool_id ?? 0 }, gross, true)}
-								onpatch={patch}
-								onundo={undo}
-							/>
-						{/key}
-					</div>
-				{/if}
-			</Card>
-		</section>
-	{/if}
-
-	<section>
-		<div class="filters no-print" role="tablist">
-			{#each ['all', 'pending', 'found', 'issues'] as const as f (f)}
-				<button
-					class="tab"
-					class:active={filter === f}
-					role="tab"
-					aria-selected={filter === f}
-					onclick={() => (filter = f)}
-				>
-					{m[`stocktake.filter.${f}`]()} <span class="dim">{filterCount(f)}</span>
-				</button>
-			{/each}
-		</div>
-		<Card divided>
-			{#each visible as item (item.id)}
-				<StocktakeItemRow
-					{item}
-					{editable}
-					oncount={(it, gross) => count({ spool_id: it.spool_id ?? 0 }, gross, true)}
-					onpatch={patch}
-					onundo={undo}
-				/>
-			{:else}
-				<div class="empty">{m['stocktake.filter.empty']()}</div>
-			{/each}
-		</Card>
-	</section>
-
-	{#if editable}
-		<section class="no-print">
-			<h2>{m['stocktake.finish.title']()}</h2>
-			<p class="desc">{m['stocktake.finish.desc']()}</p>
-			<Card divided>
-				<div class="setting">
-					<span class="setting-label">{m['stocktake.finish.missingAction']()}</span>
-					<select class="sel" bind:value={missingAction}>
-						<option value="keep">{m['stocktake.action.keep']()}</option>
-						<option value="archive">{m['stocktake.action.archive']()}</option>
-						<option value="clear_location">{m['stocktake.action.clear_location']()}</option>
-					</select>
-				</div>
-				<label class="setting">
-					<span>
-						<span class="setting-label">{m['stocktake.finish.moveMisplaced']()}</span>
-						<span class="desc block">{m['stocktake.finish.moveMisplacedDesc']()}</span>
-					</span>
-					<input type="checkbox" class="box" bind:checked={moveMisplaced} />
-				</label>
-				<label class="setting">
-					<span>
-						<span class="setting-label">{m['stocktake.finish.applyWeights']()}</span>
-						<span class="desc block">{m['stocktake.finish.applyWeightsDesc']()}</span>
-					</span>
-					<input type="checkbox" class="box" bind:checked={applyWeights} />
-				</label>
-				<div class="setting actions">
-					<Button variant="danger-ghost" disabled={busy} onclick={() => (confirmCancel = true)}>
-						{m['stocktake.cancel']()}
-					</Button>
-					<Button disabled={busy} onclick={() => (confirmFinish = true)}
-						>{m['stocktake.finish.button']()}</Button
-					>
-				</div>
-			</Card>
-		</section>
-	{/if}
 
 	<QrScannerModal
 		open={cameraOpen}
@@ -823,7 +830,22 @@
 		}
 	}
 
+	.print-only {
+		display: none;
+	}
 	@media print {
+		.screen {
+			display: none !important;
+		}
+		.print-only {
+			display: block;
+		}
+		:global(body),
+		:global(.app),
+		:global(main),
+		:global(.page) {
+			background: #fff !important;
+		}
 		.no-print,
 		:global(.topbar),
 		:global(.footer) {

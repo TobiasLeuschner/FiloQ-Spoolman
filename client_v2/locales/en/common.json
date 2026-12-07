@@ -992,5 +992,15 @@
     "stocktake.report.applied": "Changed",
     "stocktake.noLocation": "No location",
     "stocktake.deleteFailed": "Could not delete the stocktake.",
-    "stocktake.cancelFailed": "Could not cancel the stocktake."
+    "stocktake.cancelFailed": "Could not cancel the stocktake.",
+    "stocktake.print.checklist": "Checklist",
+    "stocktake.print.hint": "Tick each spool you find. Write down the weight off the scale (spool included) and anything worth noting, then enter it in the stocktake.",
+    "stocktake.print.remark": "Condition / note",
+    "stocktake.print.extra": "Found but not on the list",
+    "stocktake.print.extraHint": "Spools that are here but listed elsewhere, or not at all.",
+    "stocktake.print.status": "Status",
+    "stocktake.print.countedBy": "Counted by",
+    "stocktake.print.date": "Date",
+    "stocktake.print.buttonChecklist": "Print checklist",
+    "stocktake.print.buttonReport": "Print report / PDF"
 }

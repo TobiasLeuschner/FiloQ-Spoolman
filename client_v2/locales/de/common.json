@@ -999,5 +999,15 @@
     "stocktake.report.applied": "Geändert",
     "stocktake.noLocation": "Ohne Lagerort",
     "stocktake.deleteFailed": "Die Inventur konnte nicht gelöscht werden.",
-    "stocktake.cancelFailed": "Die Inventur konnte nicht abgebrochen werden."
+    "stocktake.cancelFailed": "Die Inventur konnte nicht abgebrochen werden.",
+    "stocktake.print.checklist": "Zählliste",
+    "stocktake.print.hint": "Hake jede gefundene Spule ab. Notiere das Gewicht von der Waage (mit Spule) und Auffälligkeiten und trage es danach in der Inventur ein.",
+    "stocktake.print.remark": "Zustand / Notiz",
+    "stocktake.print.extra": "Gefunden, aber nicht auf der Liste",
+    "stocktake.print.extraHint": "Spulen, die hier liegen, aber woanders oder gar nicht geführt werden.",
+    "stocktake.print.status": "Status",
+    "stocktake.print.countedBy": "Gezählt von",
+    "stocktake.print.date": "Datum",
+    "stocktake.print.buttonChecklist": "Zählliste drucken",
+    "stocktake.print.buttonReport": "Bericht drucken / PDF"
 }
