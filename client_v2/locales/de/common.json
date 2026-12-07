@@ -915,7 +915,6 @@
     "stocktake.count.unknownCode": "Das ist keine Spulen-ID, kein QR-Code und keine Tag-UID.",
     "stocktake.count.notFound": "Diese Spule gibt es nicht.",
     "stocktake.count.failed": "Die Spule konnte nicht gezählt werden.",
-    "stocktake.count.last": "Zuletzt gezählt",
     "stocktake.item.expectedIn": "Erwartet in",
     "stocktake.item.foundIn": "Gefunden in",
     "stocktake.item.expectedWeight": "Erwartet",
@@ -1013,5 +1012,6 @@
     "stocktake.condition.new": "Neu (ungeöffnet)",
     "stocktake.item.markNew": "Neu",
     "stocktake.item.markNewHelp": "Gefunden und noch originalverpackt: zählt als voll, wiegen nicht nötig.",
-    "stocktake.item.newFull": "Voll (neu)"
+    "stocktake.item.newFull": "Voll (neu)",
+    "stocktake.item.expectedGross": "≈ {{weight}} auf der Waage"
 }

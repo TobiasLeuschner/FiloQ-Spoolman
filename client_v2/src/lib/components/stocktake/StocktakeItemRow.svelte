@@ -19,16 +19,21 @@
 		oncount: (item: StocktakeItem, grossWeight?: number, condition?: string) => void;
 		onpatch: (item: StocktakeItem, patch: ItemPatch) => void;
 		onundo: (item: StocktakeItem) => void;
-		/** Put the cursor in the weight field, for weighing right after a scan. */
-		focusWeight?: boolean;
+		/** Marks the spool counted last. */
+		highlight?: boolean;
+		/** Each new non-zero value puts the cursor in the weight field, for weighing
+		 *  right after a scan. A counter rather than a flag, so counting the same
+		 *  spool twice focuses it twice. */
+		focusToken?: number;
 	}
 
-	let { item, editable, oncount, onpatch, onundo, focusWeight = false }: Props = $props();
+	let { item, editable, oncount, onpatch, onundo, highlight = false, focusToken = 0 }: Props = $props();
 
 	let weightInput = $state<HTMLInputElement | null>(null);
 	$effect(() => {
-		if (focusWeight && weightInput) {
-			weightInput.focus();
+		if (focusToken > 0 && weightInput) {
+			weightInput.scrollIntoView({ block: 'center', behavior: 'smooth' });
+			weightInput.focus({ preventScroll: true });
 			weightInput.select();
 		}
 	});
@@ -66,6 +71,8 @@
 
 <div
 	class="item"
+	id="stocktake-item-{item.id}"
+	class:highlight
 	class:found
 	class:issue={item.misplaced || item.weight_deviates || item.status === 'missing'}
 >
@@ -110,7 +117,14 @@
 	</div>
 
 	<div class="weight">
-		<div class="meta">{m['stocktake.item.expectedWeight']()}: {grams(item.expected_weight)}</div>
+		<div class="meta">
+			{m['stocktake.item.expectedWeight']()}: {grams(item.expected_weight)}
+			{#if item.expected_gross_weight !== undefined}
+				<span title={m['stocktake.item.grossHelp']()}>
+					· {m['stocktake.item.expectedGross']({ weight: grams(item.expected_gross_weight) })}
+				</span>
+			{/if}
+		</div>
 		{#if editable}
 			<label class="weigh">
 				<span class="sr">{m['stocktake.item.gross']()}</span>
@@ -228,11 +242,14 @@
 <style>
 	.item {
 		display: grid;
-		grid-template-columns: minmax(180px, 1.6fr) minmax(150px, 1fr) minmax(150px, 1fr) auto auto;
+		grid-template-columns: minmax(180px, 1.5fr) minmax(170px, 1fr) minmax(170px, 1fr) 220px 150px;
 		gap: 12px;
 		align-items: center;
 		padding: 10px 14px;
 		font-size: 12.5px;
+	}
+	.item.highlight {
+		background: var(--accent-wash-soft);
 	}
 	.item.issue {
 		box-shadow: inset 3px 0 0 var(--danger);
