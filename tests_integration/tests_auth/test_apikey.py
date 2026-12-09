@@ -11,6 +11,7 @@ The properties worth defending, in order of how badly they fail if broken:
   which is the half that proves the skip is targeted rather than a hole.
 """
 
+import base64
 import time
 
 import httpx
@@ -70,6 +71,45 @@ def test_key_authenticates_by_header_and_bearer(owner: httpx.Client) -> None:
     with new_client() as client:
         client.headers["Authorization"] = f"Bearer {key}"
         assert_code(client.get("/spool"), 200)
+
+
+def _basic(user: str, password: str) -> str:
+    """Build the value of a basic authorization header."""
+    return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+
+
+def test_key_authenticates_by_basic(owner: httpx.Client) -> None:
+    """A key in a basic header works as password or as user name, for URL-only clients.
+
+    Moonraker takes nothing but a server URL, so the key has to travel in it as
+    http://user:<key>@host. The write is the part that matters: it is what Moonraker
+    does when it reports the filament a print used.
+    """
+    created = owner.post("/auth/apikey", json={"name": _unique("basic"), "level": "edit"})
+    assert_code(created, 201)
+    key = created.json()["key"]
+
+    filament = owner.post("/filament", json={"density": 1.24, "diameter": 1.75})
+    assert_code(filament, 200)
+    spool = owner.post("/spool", json={"filament_id": filament.json()["id"]})
+    assert_code(spool, 200)
+    spool_id = spool.json()["id"]
+
+    with new_client() as client:
+        client.headers["Authorization"] = _basic("moonraker", key)
+        assert_code(client.get(f"/spool/{spool_id}"), 200)
+        used = client.put(f"/spool/{spool_id}/use", json={"use_length": 100})
+        assert_code(used, 200)
+        assert abs(used.json()["used_length"] - 100) < 1e-6
+
+    with new_client() as client:
+        client.headers["Authorization"] = _basic(key, "")
+        assert_code(client.get("/spool"), 200)
+
+    for value in (_basic("moonraker", "wrong"), "Basic not-base64!", _basic("moonraker", "")):
+        with new_client() as client:
+            client.headers["Authorization"] = value
+            assert_code(client.get("/spool"), 401)
 
 
 def test_unknown_key_is_rejected() -> None:

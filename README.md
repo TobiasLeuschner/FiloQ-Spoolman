@@ -109,8 +109,17 @@ before you make the instance reachable for others.
 
 * **Moonraker, OctoPrint, Home Assistant and scripts** cannot type a password. Create an API key in the web client
   under *Account → API keys* and send it as an `X-Api-Key` header or as a bearer token
-  (`Authorization: Bearer <key>`). An integration that cannot send either header will be refused; for that
-  one, switch sign-in off.
+  (`Authorization: Bearer <key>`). An integration that takes nothing but a server URL can carry the key in the
+  URL instead, as the password of basic authentication: `http://moonraker:<key>@<host>:7912`. The user name is
+  ignored. An integration that can do none of these will be refused; for that one, switch sign-in off.
+* **Moonraker** (Klipper, also on printers like the Snapmaker U1) is such an integration. Create a key with the
+  level *edit*, which is enough to book the filament a print used, and put it in `moonraker.conf`:
+  ```ini
+  [spoolman]
+  server: http://moonraker:spoolman_xxxx.yyyy@192.168.1.10:7912
+  ```
+  Moonraker writes this URL, key included, to its log, and anyone who can open Fluidd or Mainsail can read the
+  config. Give Moonraker a key of its own, so you can revoke it without touching anything else.
 * **The [FiloQ app](https://www.filoq.de)** signs in with your username and password once, creates its own API
   key and keeps only that key. Choose *Spoolman account* as the authentication when you add the instance; the app
   also suggests it by itself when it finds sign-in switched on.
