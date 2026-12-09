@@ -89,7 +89,8 @@ async def find(
     name="Create an API key",
     description=(
         "Issue a new API key. The complete key is in the response and is never "
-        "retrievable again. Present it in an `X-API-Key` header, or as a bearer token."
+        "retrievable again. Present it in an `X-API-Key` header, as a bearer token, "
+        "or as the password of basic authentication."
     ),
     response_model=models.AuthApiKeyCreated,
     responses={400: {"model": models.Message}, 403: {"model": models.Message}},

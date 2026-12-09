@@ -16,7 +16,7 @@ from scheduler.asyncio.scheduler import Scheduler
 
 from spoolman import env, externaldb, security, update_check
 from spoolman.api.v1.router import app as v1_app
-from spoolman.auth import audit, secret
+from spoolman.auth import apikey, audit, secret
 from spoolman.auth.levels import Level
 from spoolman.client import SinglePageApplication, render_config_js
 from spoolman.database import database
@@ -89,12 +89,7 @@ async def metrics_access_permitted(request: Request) -> bool:
     if not env.is_auth_enabled() or env.is_metrics_public():
         return True
 
-    presented = request.headers.get("x-api-key", "")
-    if not presented:
-        authorization = request.headers.get("authorization", "")
-        scheme, _, value = authorization.partition(" ")
-        if scheme.lower() == "bearer":
-            presented = value.strip()
+    presented = apikey.presented_key(request)
     if not presented:
         return False
 

@@ -16,6 +16,8 @@ of milliseconds on the hot path of every machine request. See
 :func:`spoolman.auth.hashing.hash_token`.
 """
 
+import base64
+import binascii
 import secrets
 from typing import Final
 
@@ -33,11 +35,15 @@ SEPARATOR: Final = "."
 PREFIX_BYTES: Final = 9
 SECRET_BYTES: Final = 32
 
-# Both headers are accepted. X-API-Key is what Spoolman's own metrics gate already reads,
+# Three forms are accepted. X-API-Key is what Spoolman's own metrics gate already reads,
 # and bearer is what most HTTP clients and Prometheus scrape configs express natively.
+# Basic is for clients that take nothing but a server URL, Moonraker among them: the key
+# goes into the URL as http://user:<key>@host, and the HTTP library turns that into a
+# basic header by itself. The user name is ignored.
 API_KEY_HEADER: Final = "x-api-key"
 AUTHORIZATION_HEADER: Final = "authorization"
 BEARER_SCHEME: Final = "bearer"
+BASIC_SCHEME: Final = "basic"
 
 # Longest key we will even look at. A key is a fixed ~57 characters; anything much
 # larger is either not a key or an attempt to make us hash a megabyte per request.
@@ -117,7 +123,35 @@ def presented_key(conn: Request | WebSocket) -> str:
     scheme, _, value = conn.headers.get(AUTHORIZATION_HEADER, "").partition(" ")
     if scheme.lower() == BEARER_SCHEME:
         return value.strip()
+    if scheme.lower() == BASIC_SCHEME:
+        return _key_from_basic(value.strip())
     return ""
+
+
+def _key_from_basic(encoded: str) -> str:
+    """Pull a key out of the value of a basic authorization header.
+
+    The key is the password. A URL with only one credential in it, http://<key>@host,
+    puts it in the user name instead, with an empty password; that is accepted too, so
+    that whichever way round someone writes the URL, it works.
+
+    Args:
+        encoded: The base64 part of the header.
+
+    Returns:
+        str: The presented key, or an empty string if there is none.
+
+    """
+    # Base64 grows by a third. Anything longer cannot hold a key of an acceptable
+    # length, so it is not worth decoding.
+    if not encoded or len(encoded) > MAX_KEY_LENGTH * 2:
+        return ""
+    try:
+        decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError):
+        return ""
+    user, _, password = decoded.partition(":")
+    return (password or user).strip()
 
 
 def effective_level(key_level: Level, user_level: Level) -> Level:
