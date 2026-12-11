@@ -1,9 +1,17 @@
 import Konva from 'konva';
 import { labelKind, type LabelDesign, type PrintLayout } from './types';
-import type { LabelBinding } from './template';
+import { subjectId, type LabelBinding } from './template';
 import { elementToShape, qrLogoBox } from './render';
 import { getLogoImage } from './logo';
-import { layoutMargin, paperSize, sheetGrid, pxPerMmForDpi } from './paper';
+import {
+	labelOffset,
+	labelPageSize,
+	labelRotation,
+	layoutMargin,
+	paperSize,
+	sheetGrid,
+	pxPerMmForDpi
+} from './paper';
 import { resolveExportFormat, type ExportedFile, type RenderedLabel } from './export';
 
 // Renders a design to high-DPI raster images and lays them out for printing.
@@ -26,24 +34,37 @@ export function resolveDpi(layout: Pick<PrintLayout, 'dpi'>): number {
 	return Math.min(MAX_DPI, Math.max(MIN_DPI, Math.round(dpi)));
 }
 
-/** Rasterize one label (bound to a spool) to a PNG data URL at the given DPI. */
+/**
+ * Rasterize one label (bound to a spool) to a PNG data URL at the given DPI.
+ * With `rotate` 90 the raster comes out turned a quarter clockwise (h×w), so a
+ * printer that feeds the roll sideways still gets the label the right way up.
+ */
 export function renderLabelDataUrl(
 	design: LabelDesign,
 	binding: LabelBinding,
 	baseUrl: string,
 	logoImage: HTMLImageElement | null,
-	dpi: number = DEFAULT_DPI
+	dpi: number = DEFAULT_DPI,
+	rotate: 0 | 90 = 0
 ): string {
 	const pxPerMm = pxPerMmForDpi(dpi);
-	const width = design.label.w * pxPerMm;
-	const height = design.label.h * pxPerMm;
+	const page = labelPageSize({ rotate }, design.label);
+	const width = page.w * pxPerMm;
+	const height = page.h * pxPerMm;
 
 	const container = document.createElement('div');
 	container.style.cssText = 'position:absolute;left:-100000px;top:0;';
 	document.body.appendChild(container);
 
 	const stage = new Konva.Stage({ container, width, height });
-	const layer = new Konva.Layer({ scaleX: pxPerMm, scaleY: pxPerMm });
+	// Rotating 90° clockwise about the origin swings the label into negative x;
+	// shifting by the rotated page's width brings it back onto the stage.
+	const layer = new Konva.Layer({
+		scaleX: pxPerMm,
+		scaleY: pxPerMm,
+		rotation: rotate,
+		x: rotate === 90 ? width : 0
+	});
 	// White paper background so the QR always has quiet-zone contrast.
 	layer.add(new Konva.Rect({ x: 0, y: 0, width: design.label.w, height: design.label.h, fill: '#ffffff' }));
 
@@ -128,7 +149,9 @@ export async function printLabels({ design, bindings, layout, baseUrl }: PrintJo
 	const logoImage = await getLogoImage().catch(() => null);
 	// One raster per spool, reused across copies.
 	const dpi = resolveDpi(layout);
-	const urls = bindings.map((b) => renderLabelDataUrl(design, b, baseUrl, logoImage, dpi));
+	// Rotation only applies to label mode; a sheet keeps its labels upright.
+	const rotate = layout.mode === 'label' ? labelRotation(layout) : 0;
+	const urls = bindings.map((b) => renderLabelDataUrl(design, b, baseUrl, logoImage, dpi, rotate));
 	const items: (string | null)[] = [];
 	for (const url of urls) for (let c = 0; c < Math.max(1, layout.copies); c++) items.push(url);
 
@@ -137,8 +160,9 @@ export async function printLabels({ design, bindings, layout, baseUrl }: PrintJo
 
 	const style = document.createElement('style');
 	if (layout.mode === 'label') {
-		buildLabelPages(root, items, design);
-		style.textContent = pageCss(`${design.label.w}mm ${design.label.h}mm`);
+		const page = labelPageSize(layout, design.label);
+		buildLabelPages(root, items, page, labelOffset(layout));
+		style.textContent = pageCss(`${page.w}mm ${page.h}mm`);
 	} else {
 		buildSheetPages(root, items, design, layout);
 		// `size: auto`, as v1 did. A fixed size makes the browser pick the orientation
@@ -209,7 +233,7 @@ export async function exportLabels({ design, bindings, layout, baseUrl }: PrintJ
 	// Subject ids are unique (the selection is a Set), so these names never collide.
 	const files: ExportedFile[] = [];
 	for (const b of bindings) {
-		const name = `spoolman-${kind}-label-${kind === 'filament' ? b.filament?.id : b.spool?.id}`;
+		const name = `spoolman-${kind}-label-${subjectId(b, kind)}`;
 		const dataUrl = renderLabelDataUrl(design, b, baseUrl, logoImage, dpi);
 		const rendered: RenderedLabel = {
 			name,
@@ -272,13 +296,24 @@ function labelImg(url: string, w: number, h: number, inset?: Inset): HTMLImageEl
 	return img;
 }
 
-function buildLabelPages(root: HTMLElement, items: (string | null)[], design: LabelDesign) {
+function buildLabelPages(
+	root: HTMLElement,
+	items: (string | null)[],
+	size: { w: number; h: number },
+	offset: { x: number; y: number }
+) {
 	for (const url of items) {
 		if (!url) continue;
 		const page = document.createElement('div');
 		page.className = 'label-print-page';
-		page.style.cssText = `width:${design.label.w}mm;height:${design.label.h}mm;overflow:hidden;`;
-		page.appendChild(labelImg(url, design.label.w, design.label.h));
+		page.style.cssText = `position:relative;width:${size.w}mm;height:${size.h}mm;overflow:hidden;`;
+		// The raster is already rotated to the page, so it fills it exactly; the
+		// offset slides it within the page and the overflow trims what moves off.
+		const img = labelImg(url, size.w, size.h);
+		img.style.position = 'relative';
+		img.style.left = `${offset.x}mm`;
+		img.style.top = `${offset.y}mm`;
+		page.appendChild(img);
 		root.appendChild(page);
 	}
 }

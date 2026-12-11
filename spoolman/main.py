@@ -327,11 +327,20 @@ async def startup() -> None:
     logger.info("Setting up database...")
     database.setup_db(database.get_connection_url())
 
+    project_root = Path(__file__).parent.parent
+    # A copy of the old schema before an upgrade touches it. Failing to make one is logged
+    # loudly but does not keep the server down: the upgrade itself is transactional where the
+    # database allows, and the nightly backups remain.
+    try:
+        if (copy := database.backup_before_migration(project_root)) is not None:
+            logger.info("Backed up the database before upgrading it: %s", copy)
+    except Exception:
+        logger.exception("Could not back up the database before upgrading it. Upgrading anyway.")
+
     logger.info("Performing migrations...")
     # Run alembic in a subprocess.
     # There is some issue with the uvicorn worker that causes the process to hang when running alembic directly.
     # See: https://github.com/sqlalchemy/alembic/discussions/1155
-    project_root = Path(__file__).parent.parent
     subprocess.run(["alembic", "upgrade", "head"], check=True, cwd=project_root)  # noqa: ASYNC221, S607
 
     # Setup scheduler

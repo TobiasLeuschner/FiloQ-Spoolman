@@ -76,3 +76,34 @@ export function sheetGrid(layout: PrintLayout, label: { w: number; h: number }):
 	const gridW = cols * label.w + (cols - 1) * layout.spacing.h;
 	return { cols, rows, perPage: cols * rows, cellW: label.w, cellH: label.h, gridW, fits: gridW <= usableW };
 }
+
+/** Largest nudge, either way, the label-mode offset accepts (mm). */
+export const MAX_LABEL_OFFSET = 20;
+
+/** A layout's label-mode rotation, treating anything but 90 as unrotated. */
+export function labelRotation(layout: Pick<PrintLayout, 'rotate'>): 0 | 90 {
+	return layout.rotate === 90 ? 90 : 0;
+}
+
+/**
+ * The page one label prints on in label mode: the label's own size, turned
+ * on its side when the layout rotates it.
+ */
+export function labelPageSize(
+	layout: Pick<PrintLayout, 'rotate'>,
+	label: { w: number; h: number }
+): { w: number; h: number } {
+	return labelRotation(layout) === 90 ? { w: label.h, h: label.w } : { w: label.w, h: label.h };
+}
+
+/**
+ * A layout's label-mode offset, clamped to ±MAX_LABEL_OFFSET. Designs saved
+ * before the offset existed, or holding garbage, print centered at 0/0.
+ */
+export function labelOffset(layout: Partial<Pick<PrintLayout, 'offset'>>): { x: number; y: number } {
+	const clamp = (v: unknown) =>
+		typeof v === 'number' && Number.isFinite(v)
+			? Math.min(MAX_LABEL_OFFSET, Math.max(-MAX_LABEL_OFFSET, v))
+			: 0;
+	return { x: clamp(layout.offset?.x), y: clamp(layout.offset?.y) };
+}

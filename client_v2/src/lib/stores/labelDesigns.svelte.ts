@@ -1,6 +1,7 @@
 import { getDesignsSetting, saveDesigns } from '$lib/api/labelDesigns';
 import { importV1Presets } from '$lib/labels/migrateV1';
 import { newDesign, type LabelDesign } from '$lib/labels/types';
+import { presetDesign, type LabelPreset } from '$lib/labels/presets';
 
 // Reactive, server-backed collection of label designs. Mirrors the pattern in
 // settings.svelte.ts: a singleton runes class loaded once, mutations persisted
@@ -45,39 +46,55 @@ class LabelDesigns {
 		await saveDesigns($state.snapshot(this.designs) as LabelDesign[]);
 	}
 
-	/** Create and persist a fresh design; returns it. */
-	async create(): Promise<LabelDesign> {
-		const design = newDesign(uid());
-		this.designs = [...this.designs, design];
-		await this.persist();
+	/**
+	 * Apply one change to the designs as the server has them now, then write the
+	 * result. The whole list is stored as one setting, so writing this tab's copy
+	 * would put back whatever it last loaded: a design added or edited in another
+	 * tab or on another device since then would be overwritten. Re-reading first
+	 * means a change only ever touches the design it is about. If the stored list
+	 * can't be read, this throws before anything is written.
+	 */
+	private async update(change: (designs: LabelDesign[]) => LabelDesign[]): Promise<void> {
+		const { designs } = await getDesignsSetting();
+		const next = change(designs);
+		await saveDesigns(next);
+		this.designs = next;
+	}
+
+	/**
+	 * Create and persist a fresh design; returns it. With a preset the design is
+	 * that thermal label size, named `name`; without one it is the default design.
+	 */
+	async create(preset?: { preset: LabelPreset; name: string }): Promise<LabelDesign> {
+		const id = uid();
+		const design = preset ? presetDesign(id, preset.preset, preset.name) : newDesign(id);
+		await this.update((designs) => [...designs, design]);
 		return design;
 	}
 
 	/** Insert or replace a design by id, then persist. */
 	async save(design: LabelDesign): Promise<void> {
-		const idx = this.designs.findIndex((d) => d.id === design.id);
-		if (idx === -1) this.designs = [...this.designs, design];
-		else this.designs = this.designs.map((d) => (d.id === design.id ? design : d));
-		await this.persist();
+		await this.update((designs) =>
+			designs.some((d) => d.id === design.id)
+				? designs.map((d) => (d.id === design.id ? design : d))
+				: [...designs, design]
+		);
 	}
 
 	/** Duplicate a design under a new id/name; returns the copy. */
 	async duplicate(id: string): Promise<LabelDesign | undefined> {
-		const src = this.designs.find((d) => d.id === id);
-		if (!src) return undefined;
-		const copy: LabelDesign = {
-			...structuredClone($state.snapshot(src) as LabelDesign),
-			id: uid(),
-			name: `${src.name} copy`
-		};
-		this.designs = [...this.designs, copy];
-		await this.persist();
+		let copy: LabelDesign | undefined;
+		await this.update((designs) => {
+			const src = designs.find((d) => d.id === id);
+			if (!src) return designs;
+			copy = { ...structuredClone(src), id: uid(), name: `${src.name} copy` };
+			return [...designs, copy];
+		});
 		return copy;
 	}
 
 	async remove(id: string): Promise<void> {
-		this.designs = this.designs.filter((d) => d.id !== id);
-		await this.persist();
+		await this.update((designs) => designs.filter((d) => d.id !== id));
 	}
 }
 

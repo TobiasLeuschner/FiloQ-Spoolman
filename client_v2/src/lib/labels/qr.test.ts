@@ -27,3 +27,13 @@ describe('qrContent custom template', () => {
 		expect(qrContent(qr('x/{id}'), 7, { baseUrl: '' })).toBe('x/7');
 	});
 });
+
+describe('qrContent for location labels', () => {
+	const el = (encoding: QrElement['encoding']): QrElement => ({ ...qr(''), encoding });
+
+	it('encodes the location id, not its name', () => {
+		const ctx = { baseUrl: 'http://host/', kind: 'location' as const };
+		expect(qrContent(el('scheme'), 7, ctx)).toBe('WEB+SPOOLMAN:L-7');
+		expect(qrContent(el('url'), 7, ctx)).toBe('http://host/location/show/7');
+	});
+});

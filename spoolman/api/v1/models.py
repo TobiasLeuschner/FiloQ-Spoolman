@@ -220,6 +220,15 @@ class Location(BaseModel):
     )
 
 
+class LocationRef(BaseModel):
+    id: int = Field(
+        description=(
+            "Stable id of the location. It is kept when the location is renamed, so a printed label stays valid."
+        ),
+    )
+    name: str = Field(description="Name of the location.", examples=["Storage Shelf A"])
+
+
 class Filament(BaseModel):
     id: int = Field(description="Unique internal ID of this filament type.")
     registered: SpoolmanDateTime = Field(description="When the filament was registered in the database. UTC Timezone.")

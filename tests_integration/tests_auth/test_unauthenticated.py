@@ -58,6 +58,9 @@ GATED_ROUTES: list[tuple[str, str, str]] = [
     # heard from.
     ("GET", "/location/somewhere", "read"),
     ("GET", "/tag/reader", "read"),
+    # Location ids: the numbers printed on location labels, and looking one up.
+    ("GET", "/location-id", "read"),
+    ("GET", "/location-id/1", "read"),
     # Stocktakes: looking at them, their due dates and their CSV report is browsing.
     ("GET", "/stocktake", "read"),
     ("GET", "/stocktake/due", "read"),
@@ -169,6 +172,7 @@ def _template(path: str) -> str:
         "/vendor/1": "/vendor/{vendor_id}",
         "/setting/currency": "/setting/{key}",
         "/location/somewhere": "/location/{location}",
+        "/location-id/1": "/location-id/{location_id}",
         "/field/spool/some_field/values": "/field/{entity_type}/{key}/values",
         "/field/spool/some_field": "/field/{entity_type}/{key}",
         "/field/spool": "/field/{entity_type}",
@@ -209,9 +213,9 @@ def test_every_gated_route_is_listed() -> None:
     user administration, two for the audit log. FiloQ Spoolman adds ten: location
     lookup, the reader list, the spool field rename, linking and unlinking NFC tags on
     spools and filaments, and reporting a scan, plus two for migrating from another
-    instance, and eleven for stocktakes.
+    instance, eleven for stocktakes, and two for location ids.
     """
-    assert len(GATED_ROUTES) == 74
+    assert len(GATED_ROUTES) == 76
 
 
 @pytest.mark.parametrize(

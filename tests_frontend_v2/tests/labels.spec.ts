@@ -22,10 +22,11 @@ const spool = {
   locationName: unique("LabelShelf"),
 };
 const designName = unique("Design");
+const thermalName = unique("Thermal");
 
 test.describe.configure({ mode: "serial" });
 
-/** Delete the design this spec created, so repeated runs don't pile them up. */
+/** Delete the designs this spec created, so repeated runs don't pile them up. */
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage();
   try {
@@ -34,12 +35,13 @@ test.afterAll(async ({ browser }) => {
     await navTab(page, "Labels", "Labels | FiloQ Spoolman");
 
     const select = page.getByLabel("Select label design");
-    if ((await select.locator(`option:text-is("${designName}")`).count()) === 0) return;
-
-    await select.selectOption({ label: designName });
-    page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
-    await expect(select.locator(`option:text-is("${designName}")`)).toHaveCount(0);
+    for (const name of [designName, thermalName]) {
+      if ((await select.locator(`option:text-is("${name}")`).count()) === 0) continue;
+      await select.selectOption({ label: name });
+      page.once("dialog", (dialog) => dialog.accept());
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await expect(select.locator(`option:text-is("${name}")`)).toHaveCount(0);
+    }
   } finally {
     await page.close();
   }
@@ -56,6 +58,8 @@ test("create a label design and persist it to the server", async ({ page }) => {
 
   await test.step("create and name a design", async () => {
     await page.getByRole("button", { name: "New", exact: true }).click();
+    // "New" offers the default design and the thermal presets; take the default.
+    await page.getByRole("dialog").getByRole("button", { name: /^Default/ }).click();
 
     // A fresh design starts from a working template rather than a blank canvas.
     const nameField = page.getByPlaceholder("Design name");
@@ -76,6 +80,43 @@ test("create a label design and persist it to the server", async ({ page }) => {
     await expect(page.getByLabel("Select label design").locator(`option:text-is("${designName}")`)).toHaveCount(
       1,
     );
+  });
+});
+
+test("create a thermal design from a preset without touching the existing one", async ({ page }) => {
+  await openApp(page);
+  await navTab(page, "Labels", "Labels | FiloQ Spoolman");
+  const select = page.getByLabel("Select label design");
+
+  await test.step("pick the 50 × 30 mm thermal preset", async () => {
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    // The location presets come in a 50 × 30 mm size too, so pick from the thermal group.
+    await page
+      .getByRole("dialog")
+      .getByRole("group", { name: "Thermal label printer" })
+      .getByRole("button", { name: /^50 × 30 mm/ })
+      .click();
+
+    const nameField = page.getByPlaceholder("Design name");
+    await expect(nameField).toHaveValue("Thermal 50 × 30 mm");
+    await nameField.fill(thermalName);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
+  });
+
+  await test.step("it is set up for a thermal label printer", async () => {
+    await page.getByRole("button", { name: "Print", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Label printer", exact: true })).toHaveClass(/active/);
+    await expect(page.getByLabel("Resolution")).toHaveValue("203");
+    await expect(page.getByText("Rotation")).toBeVisible();
+  });
+
+  await test.step("both designs survive a reload", async () => {
+    // A new design is added to the stored list; the one made by the previous test
+    // must still be there, unchanged.
+    await page.reload();
+    await expect(select.locator(`option:text-is("${designName}")`)).toHaveCount(1);
+    await expect(select.locator(`option:text-is("${thermalName}")`)).toHaveCount(1);
   });
 });
 

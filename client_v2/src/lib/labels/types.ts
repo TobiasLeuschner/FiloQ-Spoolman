@@ -13,7 +13,7 @@ export type ElementType = 'qr' | 'text' | 'swatch' | 'rect';
  * vendor) with no spool — spool-only fields are dropped and its QR links to the
  * filament instead of a spool. Defaults to `spool` when absent on older designs.
  */
-export type LabelKind = 'spool' | 'filament';
+export type LabelKind = 'spool' | 'filament' | 'location';
 
 /** Fields common to every element: an id and a top-left position in mm. */
 interface BaseElement {
@@ -170,6 +170,19 @@ export interface PrintLayout {
 	copies: number;
 	/** Cut-guide drawing around each cell. */
 	border: 'none' | 'border';
+	/**
+	 * Clockwise rotation of each label on its page (label mode only). Label
+	 * printer drivers disagree on which way round a roll feeds, and Chromium
+	 * hides its orientation picker once the page size is fixed, so the turn has
+	 * to happen here: at 90 the page becomes h×w and the label is drawn sideways.
+	 */
+	rotate: 0 | 90;
+	/**
+	 * Nudge in mm of the label on its page (label mode only), measured on the
+	 * printed page after rotation: positive x moves right, positive y moves
+	 * down. Corrects a driver or printer that lands the label off-center.
+	 */
+	offset: { x: number; y: number };
 }
 
 export const DEFAULT_LAYOUT: PrintLayout = {
@@ -185,7 +198,9 @@ export const DEFAULT_LAYOUT: PrintLayout = {
 	spacing: { h: 2, v: 2 },
 	skip: 0,
 	copies: 1,
-	border: 'none'
+	border: 'none',
+	rotate: 0,
+	offset: { x: 0, y: 0 }
 };
 
 /**
@@ -197,6 +212,8 @@ export const DEFAULT_SPOOL_TEXT = '{{filament.material} · }#{spool.id}';
 /** Same line for a fresh filament label — a spool id makes no sense here, so it
  * ends in the filament id instead. */
 export const DEFAULT_FILAMENT_TEXT = '{{filament.material} · }#{filament.id}';
+/** A location label has no filament: its one default line is the location's name. */
+export const DEFAULT_LOCATION_TEXT = '{location.name}';
 
 /**
  * Spool/filament template pairs that count as "still the default", newest first.
@@ -205,15 +222,17 @@ export const DEFAULT_FILAMENT_TEXT = '{{filament.material} · }#{filament.id}';
  * retargeted when their kind is switched.
  */
 const DEFAULT_TEXT_PAIRS: Record<LabelKind, string>[] = [
-	{ spool: DEFAULT_SPOOL_TEXT, filament: DEFAULT_FILAMENT_TEXT },
+	{ spool: DEFAULT_SPOOL_TEXT, filament: DEFAULT_FILAMENT_TEXT, location: DEFAULT_LOCATION_TEXT },
 	{
 		spool: '**{filament.name}**\n{filament.material}\n#{spool.id}',
-		filament: '**{filament.name}**\n{filament.material}\n#{filament.id}'
+		filament: '**{filament.name}**\n{filament.material}\n#{filament.id}',
+		location: DEFAULT_LOCATION_TEXT
 	}
 ];
 
 /** The default text-block template for a given label kind. */
 export function defaultTextTemplate(kind: LabelKind): string {
+	if (kind === 'location') return DEFAULT_LOCATION_TEXT;
 	return kind === 'filament' ? DEFAULT_FILAMENT_TEXT : DEFAULT_SPOOL_TEXT;
 }
 

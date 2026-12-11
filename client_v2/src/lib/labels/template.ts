@@ -20,6 +20,20 @@ export interface LabelBinding {
 	spool?: Spool;
 	filament?: Filament;
 	vendor?: Vendor;
+	/** Only on location labels, which have neither spool nor filament. */
+	location?: LabelLocation;
+}
+
+/** A location as a label sees it: its stable id (for the QR) and current name. */
+export interface LabelLocation {
+	id: number;
+	name: string;
+}
+
+/** The id a label's QR code points at: its spool, filament or location. */
+export function subjectId(b: LabelBinding | undefined, kind: LabelKind): number | string | undefined {
+	if (kind === 'location') return b?.location?.id;
+	return kind === 'filament' ? b?.filament?.id : b?.spool?.id;
 }
 
 /** Sentinel returned for an absent value; drives conditional-block omission. */
@@ -69,7 +83,10 @@ const RESOLVERS: Record<string, (b: LabelBinding) => string | number | null | un
 	'vendor.emptyWeight': (b) => fmtNum(b.vendor?.emptyWeight),
 	'vendor.comment': (b) => b.vendor?.comment,
 	'vendor.externalId': (b) => b.vendor?.externalId,
-	'vendor.registered': (b) => b.vendor?.registeredLabel
+	'vendor.registered': (b) => b.vendor?.registeredLabel,
+
+	'location.id': (b) => b.location?.id,
+	'location.name': (b) => b.location?.name
 };
 
 /** Resolve a single placeholder path to a display string, or MISSING. */
@@ -136,7 +153,7 @@ export interface PlaceholderItem {
 	label?: string;
 }
 export interface PlaceholderGroup {
-	entity: Exclude<EntityType, 'location'>;
+	entity: EntityType;
 	labelKey: () => string;
 	items: PlaceholderItem[];
 }
@@ -190,8 +207,25 @@ const FIXED_GROUPS: PlaceholderGroup[] = [
 			{ token: 'vendor.registered', labelKey: m['vendor.fields.registered'] },
 			{ token: 'vendor.comment', labelKey: m['vendor.fields.comment'] }
 		]
+	},
+	{
+		entity: 'location',
+		labelKey: m['labels.fields.groupLocation'],
+		items: [
+			{ token: 'location.name', labelKey: m['labels.fields.locationName'] },
+			{ token: 'location.id', labelKey: m['labels.fields.locationId'] }
+		]
 	}
 ];
+
+/** Whether a placeholder group applies to a label kind. */
+function groupApplies(entity: EntityType, kind: LabelKind): boolean {
+	// A location label has only its location; the others have no location of their own
+	// (a spool's location is `spool.location`).
+	if (kind === 'location') return entity === 'location';
+	if (entity === 'location') return false;
+	return kind !== 'filament' || entity !== 'spool';
+}
 
 /**
  * Build the palette groups, merging in extra-field definitions per entity.
@@ -206,8 +240,9 @@ export function getPlaceholderGroups(
 	extraFields: Record<Exclude<EntityType, 'location'>, FieldDef[]>,
 	kind: LabelKind = 'spool'
 ): PlaceholderGroup[] {
-	return FIXED_GROUPS.filter((group) => kind !== 'filament' || group.entity !== 'spool').map((group) => {
-		const extra = (extraFields[group.entity] ?? []).map((f) => ({
+	return FIXED_GROUPS.filter((group) => groupApplies(group.entity, kind)).map((group) => {
+		const fields = group.entity === 'location' ? [] : (extraFields[group.entity] ?? []);
+		const extra = fields.map((f) => ({
 			token: `${group.entity}.extra.${f.key}`,
 			label: f.name
 		}));

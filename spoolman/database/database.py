@@ -283,6 +283,67 @@ def get_engine() -> AsyncEngine:
     return __db.engine
 
 
+# Backups taken right before a schema upgrade, kept apart from the nightly rotation so that
+# rotation never deletes the last copy of the old schema.
+PRE_MIGRATION_PREFIX = f"{BACKUP_NAME}.before-"
+PRE_MIGRATION_BACKUPS = 3
+
+
+def _schema_revision(path: Path) -> str | None:
+    """Get the alembic revision a SQLite database is at; None for a new or empty one."""
+    if not path.exists():
+        return None
+    with closing(sqlite3.connect(f"{path.absolute().as_uri()}?mode=ro", uri=True)) as conn:
+        try:
+            row = conn.execute("SELECT version_num FROM alembic_version").fetchone()
+        except sqlite3.OperationalError:
+            return None
+    return row[0] if row else None
+
+
+def head_revision(project_root: Path) -> str | None:
+    """Get the revision the migrations in `project_root` lead to."""
+    from alembic.config import Config  # noqa: PLC0415 - only needed once, at startup
+    from alembic.script import ScriptDirectory  # noqa: PLC0415
+
+    config = Config(str(project_root / "alembic.ini"))
+    config.set_main_option("script_location", str(project_root / "migrations"))
+    return ScriptDirectory.from_config(config).get_current_head()
+
+
+def backup_before_migration(project_root: Path) -> Path | None:
+    """Copy a SQLite database that is about to be upgraded to a newer schema.
+
+    Nothing is copied for other databases, a new database, or one that is up to date. The
+    copy is named after the revision it holds, so it can be put back with the release that
+    wrote it; the newest few are kept.
+
+    Returns:
+        Path | None: The copy, or None when none was needed.
+
+    """
+    if __db is None:
+        raise RuntimeError("DB is not setup.")
+    if not __db.is_file_based_sqlite() or __db.connection_url.database is None:
+        return None
+    current = _schema_revision(Path(__db.connection_url.database))
+    if current is None or current == head_revision(project_root):
+        return None
+
+    folder = env.get_backups_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.datetime.now(tz=datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
+    target = folder / f"{PRE_MIGRATION_PREFIX}{current}-{stamp}"
+    __db.backup(target)
+
+    # Oldest first by the time stamp the name ends in (the revision before it says nothing about age).
+    copies = sorted(folder.glob(f"{PRE_MIGRATION_PREFIX}*"), key=lambda p: p.name[-len(stamp) :])
+    for old in copies[:-PRE_MIGRATION_BACKUPS]:
+        logger.info("Deleting old pre-upgrade backup %s", old)
+        old.unlink()
+    return target
+
+
 async def backup_global_db(num_backups: int = 5) -> BackupResult:
     """Backup the database and rotate existing backups.
 

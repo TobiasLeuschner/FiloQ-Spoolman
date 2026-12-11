@@ -190,6 +190,7 @@ test("screenshot: filament print picker", async ({ page }) => {
   });
   await gotoSettled(page, "/labels");
   await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Default/ }).click();
   await page.getByRole("button", { name: "Filament", exact: true }).click();
   await page.getByRole("button", { name: "Print", exact: true }).click();
   const picker = page.locator(".print-panel .col.spools");

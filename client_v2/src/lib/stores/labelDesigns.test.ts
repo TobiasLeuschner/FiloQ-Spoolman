@@ -1,0 +1,72 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { newDesign, type LabelDesign } from '$lib/labels/types';
+import { THERMAL_PRESETS } from '$lib/labels/presets';
+
+// An in-memory stand-in for the `label_designs` setting. `unreadable` makes the
+// next read fail, the way an unparseable stored value does.
+const server = vi.hoisted(() => ({
+	designs: [] as LabelDesign[],
+	isSet: true,
+	unreadable: false,
+	writes: 0
+}));
+
+vi.mock('$lib/api/labelDesigns', () => ({
+	getDesignsSetting: async () => {
+		if (server.unreadable) throw new Error('label_designs is not a list');
+		return { designs: structuredClone(server.designs), isSet: server.isSet };
+	},
+	saveDesigns: async (designs: LabelDesign[]) => {
+		server.writes++;
+		server.designs = structuredClone(designs);
+	}
+}));
+vi.mock('$lib/labels/migrateV1', () => ({ importV1Presets: async () => [] }));
+
+const { labelDesigns } = await import('./labelDesigns.svelte');
+
+function design(id: string, name: string): LabelDesign {
+	return { ...newDesign(id), name };
+}
+
+const names = () => server.designs.map((d) => d.name);
+
+describe('label designs store', () => {
+	beforeEach(async () => {
+		server.designs = [design('a', 'Shelf labels'), design('b', 'Thermal 50×30')];
+		server.isSet = true;
+		server.unreadable = false;
+		server.writes = 0;
+		labelDesigns.loaded = false;
+		await labelDesigns.load();
+	});
+
+	it('keeps a design added elsewhere when creating one', async () => {
+		server.designs.push(design('c', 'Made on another device'));
+		await labelDesigns.create({ preset: THERMAL_PRESETS[0], name: 'New' });
+		expect(names()).toEqual(['Shelf labels', 'Thermal 50×30', 'Made on another device', 'New']);
+	});
+
+	it('keeps an edit made elsewhere to another design when saving one', async () => {
+		server.designs[1] = { ...server.designs[1], label: { w: 62, h: 29 } };
+		await labelDesigns.save({ ...labelDesigns.designs[0], name: 'Shelf labels v2' });
+		expect(names()).toEqual(['Shelf labels v2', 'Thermal 50×30']);
+		expect(server.designs[1].label).toEqual({ w: 62, h: 29 });
+	});
+
+	it('keeps the other designs when duplicating and deleting', async () => {
+		server.designs.push(design('c', 'Made on another device'));
+		await labelDesigns.duplicate('a');
+		await labelDesigns.remove('b');
+		expect(names()).toEqual(['Shelf labels', 'Made on another device', 'Shelf labels copy']);
+	});
+
+	it('writes nothing when the stored designs cannot be read', async () => {
+		server.unreadable = true;
+		await expect(labelDesigns.create()).rejects.toThrow();
+		await expect(labelDesigns.save(design('a', 'x'))).rejects.toThrow();
+		await expect(labelDesigns.remove('a')).rejects.toThrow();
+		expect(server.writes).toBe(0);
+		expect(names()).toEqual(['Shelf labels', 'Thermal 50×30']);
+	});
+});

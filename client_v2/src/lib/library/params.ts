@@ -461,6 +461,15 @@ export function catalogHref(view: CatalogView, filters: FilterChip[] = []): stri
 }
 
 /**
+ * Absolute (base-aware) href to the spool list filtered to one location, in its
+ * default layout. Where a scanned location label lands.
+ */
+export function locationHref(name: string): string {
+	const fresh = parseLibraryState(new URLSearchParams());
+	return `${resolve('/')}?${serializeState({ ...fresh, filters: [{ prop: 'location', value: name }] })}`;
+}
+
+/**
  * Href for a search result. The search box lives in the layout, so a result can
  * be picked from any route: on the Library page we merge into the current view
  * (preserving group/sort/filters); elsewhere we point at the Library root with

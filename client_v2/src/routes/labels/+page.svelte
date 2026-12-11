@@ -4,8 +4,11 @@
 	import Button from '$components/Button.svelte';
 	import LabelDesigner from '$components/labels/LabelDesigner.svelte';
 	import PrintLayoutPanel from '$components/labels/PrintLayoutPanel.svelte';
+	import NewDesignDialog from '$components/labels/NewDesignDialog.svelte';
+	import { switchDesignKind, type LabelPreset } from '$lib/labels/presets';
 	import { labelDesigns } from '$lib/stores/labelDesigns.svelte';
-	import { setDesignKind, type LabelDesign } from '$lib/labels/types';
+	import { toasts } from '$lib/stores/toasts.svelte';
+	import type { LabelDesign } from '$lib/labels/types';
 	import * as m from '$lib/paraglide/messages';
 	import Plus from '@lucide/svelte/icons/plus';
 
@@ -55,41 +58,73 @@
 
 	const dirty = $derived(working !== null && JSON.stringify(working) !== savedSnapshot);
 
-	async function newDesign() {
-		const d = await labelDesigns.create();
-		selectDesign(d.id);
-		tab = 'design';
+	let pickerOpen = $state(false);
+
+	/**
+	 * Run a change to the stored designs, reporting a failure instead of swallowing
+	 * it. The store writes nothing when it can't read the current list first, so a
+	 * failure always means nothing was changed.
+	 */
+	async function guarded(what: string, action: () => Promise<void>): Promise<void> {
+		try {
+			await action();
+		} catch (e) {
+			console.error(`Failed to ${what} label design`, e);
+			toasts.error(m['labels.storeFailed']());
+		}
+	}
+
+	function presetName(preset: LabelPreset): string {
+		const size = { w: preset.w, h: preset.h };
+		return preset.kind === 'location' ? m['labels.presetLocationName'](size) : m['labels.presetName'](size);
+	}
+
+	/** Create the design picked in the "New" dialog: a thermal preset, or the default. */
+	async function createDesign(preset: LabelPreset | null) {
+		pickerOpen = false;
+		await guarded('create', async () => {
+			const d = await labelDesigns.create(preset ? { preset, name: presetName(preset) } : undefined);
+			selectDesign(d.id);
+			tab = 'design';
+		});
 	}
 	async function duplicate() {
-		if (!selectedId) return;
-		const d = await labelDesigns.duplicate(selectedId);
-		if (d) selectDesign(d.id);
+		const id = selectedId;
+		if (!id) return;
+		await guarded('duplicate', async () => {
+			const d = await labelDesigns.duplicate(id);
+			if (d) selectDesign(d.id);
+		});
 	}
 	async function remove() {
-		if (!selectedId) return;
+		const id = selectedId;
+		if (!id) return;
 		if (!confirm(m['labels.deleteConfirm']())) return;
-		await labelDesigns.remove(selectedId);
-		selectedId = null;
-		working = null;
-		if (labelDesigns.designs.length > 0) selectDesign(labelDesigns.designs[0].id);
+		await guarded('delete', async () => {
+			await labelDesigns.remove(id);
+			selectedId = null;
+			working = null;
+			if (labelDesigns.designs.length > 0) selectDesign(labelDesigns.designs[0].id);
+		});
 	}
 	async function save() {
 		if (!working) return;
+		const design = clone(working);
+		const snapshot = JSON.stringify(working);
 		saving = true;
-		try {
-			await labelDesigns.save(clone(working));
-			savedSnapshot = JSON.stringify(working);
-		} catch (e) {
-			console.error('Failed to save design', e);
-		} finally {
-			saving = false;
-		}
+		await guarded('save', async () => {
+			await labelDesigns.save(design);
+			savedSnapshot = snapshot;
+		});
+		saving = false;
 	}
 </script>
 
 <svelte:head>
 	<title>{m['documentTitle.labels.list']()}</title>
 </svelte:head>
+
+<NewDesignDialog open={pickerOpen} onpick={createDesign} onclose={() => (pickerOpen = false)} />
 
 <div class="page scroll-y">
 	<div class="wrap">
@@ -117,7 +152,9 @@
 
 			<div class="spacer"></div>
 
-			<Button variant="outline" onclick={newDesign}><Plus size={15} /> {m['labels.new']()}</Button>
+			<Button variant="outline" onclick={() => (pickerOpen = true)}
+				><Plus size={15} /> {m['labels.new']()}</Button
+			>
 			{#if working}
 				<Button variant="outline" onclick={duplicate}>{m['labels.duplicate']()}</Button>
 				<Button variant="outline" onclick={remove}>{m['buttons.delete']()}</Button>
@@ -133,11 +170,17 @@
 				<div class="seg">
 					<button
 						class:active={(working.kind ?? 'spool') === 'spool'}
-						onclick={() => working && setDesignKind(working, 'spool')}>{m['labels.typeSpool']()}</button
+						onclick={() => working && switchDesignKind(working, 'spool')}>{m['labels.typeSpool']()}</button
 					>
 					<button
 						class:active={working.kind === 'filament'}
-						onclick={() => working && setDesignKind(working, 'filament')}>{m['labels.typeFilament']()}</button
+						onclick={() => working && switchDesignKind(working, 'filament')}
+						>{m['labels.typeFilament']()}</button
+					>
+					<button
+						class:active={working.kind === 'location'}
+						onclick={() => working && switchDesignKind(working, 'location')}
+						>{m['labels.typeLocation']()}</button
 					>
 				</div>
 				<span class="type-hint">{m['labels.typeHint']()}</span>
@@ -165,7 +208,7 @@
 		{:else}
 			<div class="blank">
 				<p>{m['labels.blank']()}</p>
-				<Button onclick={newDesign}><Plus size={15} /> {m['labels.createFirst']()}</Button>
+				<Button onclick={() => (pickerOpen = true)}><Plus size={15} /> {m['labels.createFirst']()}</Button>
 			</div>
 		{/if}
 	</div>

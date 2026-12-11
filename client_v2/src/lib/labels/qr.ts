@@ -5,8 +5,11 @@ import { resolveTemplate, type LabelBinding } from './template';
 // QR content + geometry. The QR encodes a link back to the label's subject — a
 // spool for spool labels, a filament for filament labels. The first two forms are
 // understood by Spoolman's scanner ($lib/utils/spoolCode.ts):
-//   scheme → WEB+SPOOLMAN:S-<id> / F-<id>              (compact custom URI)
-//   url    → <base_url>/spool/show/<id> or /filament/show/<id>  (opens in a browser)
+//   scheme → WEB+SPOOLMAN:S-<id> / F-<id> / L-<id>     (compact custom URI)
+//   url    → <base_url>/spool/show/<id>, /filament/show/<id> or /location/show/<id>
+//            (opens in a browser)
+// A location's id is its stable number from /location-id, not its name, so a
+// label survives the location being renamed.
 //   custom → the element's urlTemplate                 (user-supplied, {id} and
 //            label fields like {filament.id} substituted)
 // A custom target is meant for a third-party app or host and won't scan back
@@ -14,7 +17,7 @@ import { resolveTemplate, type LabelBinding } from './template';
 
 export interface QrContext {
 	baseUrl: string;
-	/** Whether the {id} refers to a spool or a filament. Defaults to `spool`. */
+	/** Whether the {id} refers to a spool, filament or location. Defaults to `spool`. */
 	kind?: LabelKind;
 }
 
@@ -55,12 +58,13 @@ function webRoot(ctx: QrContext): string {
 	const root = ctx.baseUrl || (typeof window !== 'undefined' ? window.location.origin : '');
 	return root.replace(/\/$/, '');
 }
-/** Route segment for the browser link: `spool` or `filament`. */
-function showPath(ctx: QrContext): 'spool' | 'filament' {
-	return ctx.kind === 'filament' ? 'filament' : 'spool';
+/** Route segment for the browser link: `spool`, `filament` or `location`. */
+function showPath(ctx: QrContext): LabelKind {
+	return ctx.kind ?? 'spool';
 }
-/** Compact-scheme entity prefix: `S` for spools, `F` for filaments. */
-function schemePrefix(ctx: QrContext): 'S' | 'F' {
+/** Compact-scheme entity prefix: `S` for spools, `F` for filaments, `L` for locations. */
+function schemePrefix(ctx: QrContext): 'S' | 'F' | 'L' {
+	if (ctx.kind === 'location') return 'L';
 	return ctx.kind === 'filament' ? 'F' : 'S';
 }
 

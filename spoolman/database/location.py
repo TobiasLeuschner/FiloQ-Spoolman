@@ -1,7 +1,8 @@
-"""Helper functions for the extra fields of locations.
+"""Helper functions for the extra fields and ids of locations.
 
 Locations are not rows: a location is the string in `Spool.location`. Its extra field values
-are therefore addressed by name.
+are therefore addressed by name. Its id (`location_id`) is only a number for that name, handed
+out the first time it is asked for, and kept through a rename.
 """
 
 import sqlalchemy
@@ -70,11 +71,12 @@ async def find_by_extra(db: AsyncSession, extra_field_filters: dict[str, str]) -
 
 
 async def rename(db: AsyncSession, current_name: str, new_name: str) -> None:
-    """Move the extra field values of a location to its new name. Does not commit.
+    """Move the id and extra field values of a location to its new name. Does not commit.
 
     Renaming onto a location that already has values merges the two; where both have a value
-    for a field, the target keeps its own.
+    for a field, the target keeps its own. The ids of both locations are kept.
     """
+    await _rename_id(db, current_name, new_name)
     source = await get_extra(db, current_name)
     if not source or current_name == new_name:
         return
@@ -96,3 +98,67 @@ async def clear_extra_field(db: AsyncSession, key: str) -> None:
         sqlalchemy.delete(models.LocationField).where(models.LocationField.key == key),
     )
     await db.commit()
+
+
+async def _rename_id(db: AsyncSession, current_name: str, new_name: str) -> None:
+    # Every number of the old name moves to the new one. On a merge the target keeps its own
+    # numbers too, so the labels printed for either location still open the merged one.
+    await db.execute(
+        sqlalchemy.update(models.LocationId).where(models.LocationId.name == current_name).values(name=new_name),
+    )
+
+
+async def find_names(db: AsyncSession) -> list[str]:
+    """Find every location in use: the locations of spools and those with extra field values."""
+    candidates = sqlalchemy.union(
+        select(models.Spool.location.label("name")).where(models.Spool.location.is_not(None)),
+        select(models.LocationField.location.label("name")),
+    )
+    rows = await db.execute(candidates)
+    return [row[0] for row in rows.all() if row[0] != ""]
+
+
+async def ensure_ids(db: AsyncSession, names: list[str]) -> dict[str, int]:
+    """Get the id of each location name, handing out a new one where a name has none yet."""
+    ids = await _lookup_ids(db, names)
+    missing = [name for name in dict.fromkeys(names) if name not in ids]
+    if not missing:
+        return ids
+    # Two requests numbering the same name at once both succeed; the name then has two ids,
+    # both of which open it, and the lower one is the one listed.
+    db.add_all([models.LocationId(name=name) for name in missing])
+    await db.commit()
+    return await _lookup_ids(db, names)
+
+
+async def _lookup_ids(db: AsyncSession, names: list[str]) -> dict[str, int]:
+    """Map each name to its lowest id; names without one are left out."""
+    if not names:
+        return {}
+    rows = (
+        await db.execute(select(models.LocationId.id, models.LocationId.name).where(models.LocationId.name.in_(names)))
+    ).all()
+    exact: dict[str, int] = {}
+    folded: dict[str, int] = {}
+    for id_, name in rows:
+        exact[name] = min(id_, exact.get(name, id_))
+        folded[name.casefold()] = min(id_, folded.get(name.casefold(), id_))
+    ids: dict[str, int] = {}
+    for name in names:
+        # A case-insensitive database matches a name whose case differs.
+        id_ = exact.get(name, folded.get(name.casefold()))
+        if id_ is not None:
+            ids[name] = id_
+    return ids
+
+
+async def all_ids(db: AsyncSession) -> list[tuple[int, str]]:
+    """Get every (id, name) pair, ordered by id."""
+    rows = await db.execute(select(models.LocationId.id, models.LocationId.name).order_by(models.LocationId.id))
+    return [(id_, name) for id_, name in rows.tuples().all()]
+
+
+async def get_name(db: AsyncSession, location_id: int) -> str | None:
+    """Get the name of the location with this id, or None if no location has it."""
+    row = await db.get(models.LocationId, location_id)
+    return row.name if row is not None else None
