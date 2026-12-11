@@ -1,3 +1,4 @@
+import type { LabelBinding } from './template';
 import { DEFAULT_LAYOUT, DEFAULT_SPOOL_TEXT, type LabelDesign, type LabelElement } from './types';
 
 // Ready-made designs for common thermal label sizes. Thermal printers print one
@@ -69,8 +70,9 @@ function qr(id: string, x: number, y: number, size: number): LabelElement {
 export function thermalElements(id: string, w: number, h: number): LabelElement[] {
 	const pad = Math.max(1.2, Math.min(w, h) * 0.05);
 	const gap = pad;
-	// Text size follows the label height, within what a 203 dpi head prints legibly.
-	const base = Math.min(4, Math.max(2, h * 0.1));
+	// Text size follows the label height: no smaller than a 203 dpi head prints
+	// legibly, no larger than reads well next to the QR on a big label.
+	const base = Math.min(5.5, Math.max(2, h * 0.1));
 
 	// Small, squarish labels: no room for a text column, so the QR fills the top
 	// and one centred line sits underneath it.
@@ -115,19 +117,21 @@ export function thermalElements(id: string, w: number, h: number): LabelElement[
 		text(`${id}-meta`, tx, meta, tw, DEFAULT_SPOOL_TEXT, { size: base })
 	);
 
-	// Roomy labels get the print settings and what is left on the spool. Each line
-	// is a conditional block, so a missing value prints nothing rather than "?".
-	if (h >= 38) {
-		const step = base * 1.4;
-		els.push(
-			text(`${id}-temps`, tx, meta - step, tw, '{{filament.nozzleTemp} °C}{ / {filament.bedTemp} °C}', {
-				size: base * 0.85
-			}),
-			text(`${id}-weight`, tx, meta - 2 * step, tw, '{{spool.remaining} g}{ · {spool.location}}', {
-				size: base * 0.85
-			})
-		);
-	}
+	// Extra lines fill the gap above the material line on labels with room for
+	// them. Only facts that stay true for the life of the spool: remaining weight or
+	// location would be out of date soon after printing. Each line is a conditional
+	// block, so a missing value prints nothing rather than "?".
+	const extras: [string, string][] = [];
+	if (h >= 28 && tw >= 20) extras.push(['spec', '{{filament.diameter} mm}{ · {filament.weight} g}']);
+	if (h >= 38 && tw >= 20) extras.unshift(['temps', '{{filament.nozzleTemp} °C}{ / {filament.bedTemp} °C}']);
+	// The longest extra ("1.75 mm · 1000 g") runs to about nine times its font
+	// size, so a narrow column shrinks these lines rather than clipping them.
+	const extraSize = Math.min(base * 0.85, tw / 9);
+	const step = base * 1.4;
+	extras.forEach(([key, template], i) => {
+		const y = meta - step * (extras.length - i);
+		els.push(text(`${id}-${key}`, tx, y, tw, template, { size: extraSize }));
+	});
 	return els;
 }
 
@@ -142,3 +146,45 @@ export function presetDesign(id: string, preset: LabelPreset, name: string): Lab
 		elements: thermalElements(id, preset.w, preset.h)
 	};
 }
+
+/**
+ * A made-up spool for previewing presets in the picker, so each tile shows how a
+ * real label fills the space rather than a row of `{placeholder}` tags.
+ */
+export const SAMPLE_BINDING: LabelBinding = {
+	vendor: { id: '1', name: 'Prusament', emptyWeight: 200, comment: '', registeredLabel: '', extra: {} },
+	filament: {
+		id: '12',
+		vendorId: '1',
+		name: 'Galaxy Black',
+		material: 'PLA',
+		colors: ['#1d1d1f'],
+		diameter: 1.75,
+		density: 1.24,
+		nozzleTemp: 215,
+		bedTemp: 60,
+		weight: 1000,
+		price: 25,
+		comment: '',
+		registeredLabel: '',
+		tags: [],
+		extra: {}
+	},
+	spool: {
+		id: 42,
+		filamentId: '12',
+		unused: false,
+		remaining: 640,
+		initial: 1000,
+		usedWeight: 360,
+		location: 'Shelf A',
+		lot: '',
+		firstUsedLabel: '',
+		lastUsedLabel: '',
+		registeredLabel: '',
+		archived: false,
+		comment: '',
+		tags: [],
+		extra: {}
+	}
+};

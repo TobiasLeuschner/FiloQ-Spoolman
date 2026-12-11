@@ -6,7 +6,7 @@
 	import * as m from '$lib/paraglide/messages';
 	import LabelCanvas from './LabelCanvas.svelte';
 	import { newDesign, type LabelDesign } from '$lib/labels/types';
-	import { THERMAL_PRESETS, presetDesign, type LabelPreset } from '$lib/labels/presets';
+	import { SAMPLE_BINDING, THERMAL_PRESETS, presetDesign, type LabelPreset } from '$lib/labels/presets';
 
 	interface Props {
 		open: boolean;
@@ -69,7 +69,7 @@
 				<div class="grid">
 					<button class="tile" onclick={() => onpick(null)}>
 						<div class="preview">
-							<LabelCanvas design={defaultPreview} pxPerMm={fit(defaultPreview)} />
+							<LabelCanvas design={defaultPreview} binding={SAMPLE_BINDING} pxPerMm={fit(defaultPreview)} />
 						</div>
 						<span class="name">{m['labels.presetDefault']()}</span>
 						<span class="note">{m['labels.presetDefaultHint']()}</span>
@@ -82,7 +82,7 @@
 					{#each presets as { preset, design } (preset.id)}
 						<button class="tile" onclick={() => onpick(preset)}>
 							<div class="preview">
-								<LabelCanvas {design} pxPerMm={fit(design)} />
+								<LabelCanvas {design} binding={SAMPLE_BINDING} pxPerMm={fit(design)} />
 							</div>
 							<span class="name">{preset.w} × {preset.h} mm</span>
 							{#if preset.note}<span class="note">{preset.note}</span>{/if}
