@@ -1033,5 +1033,6 @@
     "labels.presetLocationHint": "For shelves, boxes and printers: the location's name and a QR code that opens the spools stored there. The code holds the location's ID, so it keeps working when you rename the location. Black and white, one label per page at 203 dpi.",
     "labels.presetLocationName": "Location {{w}} × {{h}} mm",
     "labels.locationUnknown": "No location has the ID {{id}}. It may have been merged into another location.",
-    "labels.locationLoadFailed": "Couldn't open the location. Try again."
+    "labels.locationLoadFailed": "Couldn't open the location. Try again.",
+    "tags.scan.openedLocation": "Tag scanned: opened location {{name}}."
 }

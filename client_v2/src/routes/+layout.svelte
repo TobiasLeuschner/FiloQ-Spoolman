@@ -22,9 +22,11 @@
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import { getLocale, getTextDirection } from '$lib/paraglide/runtime';
-	import { openSearchResult } from '$lib/library/params';
+	import { locationHref, openSearchResult } from '$lib/library/params';
+	import { findAssignedLocation, tagKey } from '$lib/locations/codes';
 	import { filamentLabel } from '$lib/utils/library';
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { live } from '$lib/api/live';
 	import * as m from '$lib/paraglide/messages';
 	import type { Snippet } from 'svelte';
@@ -133,6 +135,29 @@
 		return () => ac.abort();
 	});
 
+	// A tag no spool or filament claims may be one the FiloQ app assigned to a
+	// location: that opens the spools stored there.
+	async function onUnclaimedTag(uid: string) {
+		const location = await findAssignedLocation(tagKey(uid)).catch((e) => {
+			console.error('Location tag lookup failed', e);
+			return null;
+		});
+		if (location === null) {
+			// An unknown tag has nowhere to navigate to, and silently ignoring it
+			// would look like the tap failed. Say what was read and where to link
+			// it — repeats coalesce, and the relay already debounces a reader that
+			// re-reads a tag left sitting on it. Not an error: tapping a tag no
+			// spool claims yet is how enrolling one starts.
+			toasts.info(m['tags.scan.unknown']({ uid }));
+			return;
+		}
+		if (!isBrowsableRoute(page.route.id)) return;
+		if (!scanner.mayNavigate(document.activeElement, ui.addModalOpen || ui.scannerOpen)) return;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- locationHref is built on resolve('/')
+		await goto(locationHref(location));
+		toasts.info(m['tags.scan.openedLocation']({ name: location }));
+	}
+
 	function onScan(scan: TagScan) {
 		// Read inside the handler, never in the effect body: depending on the route
 		// here would tear the socket down and rebuild it on every navigation.
@@ -146,12 +171,7 @@
 				? { kind: 'filament' as const, id: scan.filament.id }
 				: null;
 		if (!hit) {
-			// An unknown tag has nowhere to navigate to, and silently ignoring it
-			// would look like the tap failed. Say what was read and where to link
-			// it — repeats coalesce, and the relay already debounces a reader that
-			// re-reads a tag left sitting on it. Not an error: tapping a tag no
-			// spool claims yet is how enrolling one starts.
-			toasts.info(m['tags.scan.unknown']({ uid: scan.uid }));
+			void onUnclaimedTag(scan.uid);
 			return;
 		}
 		if (!scanner.mayNavigate(document.activeElement, ui.addModalOpen || ui.scannerOpen)) return;

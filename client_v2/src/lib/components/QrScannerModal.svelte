@@ -3,6 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { parseSpoolCode, type ScannedRef } from '$lib/utils/spoolCode';
+	import { resolveLocationCode } from '$lib/locations/codes';
+	import { locationHref } from '$lib/library/params';
 	import {
 		type Camera,
 		rememberCamera,
@@ -76,19 +78,58 @@
 		}
 	}
 
-	// A scanned code that decodes to a Spoolman spool, filament or location opens it in the
-	// Library. Non-Spoolman codes are ignored so the camera keeps scanning.
+	// A scanned code that decodes to a Spoolman spool or filament opens it in the
+	// Library; a location code opens the spools stored there. Other codes are
+	// ignored so the camera keeps scanning.
 	function onDecode(result: QrScanner.ScanResult) {
 		const ref = parseSpoolCode(result.data);
-		if (ref === null) return;
 		if (ondecode) {
-			ondecode(ref);
+			if (ref) ondecode(ref);
 			return;
 		}
-		close();
-		// A location code carries the location's id; its route looks up the name.
-		if (ref.kind === 'location') goto(resolve(`/location/show/${ref.id}`));
-		else goto(resolve(`/?sel=${ref.kind}:${ref.id}`));
+		if (ref && ref.kind !== 'location') {
+			close();
+			goto(resolve(`/?sel=${ref.kind}:${ref.id}`));
+			return;
+		}
+		void openLocation(result.data, ref?.kind === 'location' ? ref.id : null);
+	}
+
+	// Location codes need the server: FiloQ Spoolman's label carries an id, the
+	// FiloQ app's code a name, and any other code may be one the app assigned to a
+	// location. The camera reads the same code many times a second, so one lookup
+	// runs at a time and a code that is no location is not asked about again.
+	let lookingUp = false;
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a lookup cache, never rendered
+	const notLocations = new Set<string>();
+	// A code assigned in the meantime counts the next time the scanner opens.
+	$effect(() => {
+		if (!open) notLocations.clear();
+	});
+	async function openLocation(raw: string, id: number | null) {
+		const text = raw.trim();
+		if (lookingUp || notLocations.has(text)) return;
+		lookingUp = true;
+		try {
+			const name = await resolveLocationCode(text);
+			if (!open) return;
+			if (name !== null) {
+				close();
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- locationHref is built on resolve('/')
+				goto(locationHref(name));
+			} else if (id !== null) {
+				// A label of a location that is gone: its page says so.
+				close();
+				goto(resolve(`/location/show/${id}`));
+			} else {
+				notLocations.add(text);
+			}
+		} catch (e) {
+			console.error('Location code lookup failed', e);
+			notLocations.add(text);
+		} finally {
+			lookingUp = false;
+		}
 	}
 
 	/** Map a getUserMedia DOMException to a friendly reason (by its `name`). */

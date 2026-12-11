@@ -1040,5 +1040,6 @@
     "labels.presetLocationHint": "Für Regale, Boxen und Drucker: der Name des Lagerorts und ein QR-Code, der die dort gelagerten Spulen öffnet. Der Code enthält die ID des Lagerorts und funktioniert daher auch nach einer Umbenennung weiter. Schwarz-weiß, ein Etikett pro Seite mit 203 dpi.",
     "labels.presetLocationName": "Lagerort {{w}} × {{h}} mm",
     "labels.locationUnknown": "Kein Lagerort hat die ID {{id}}. Vielleicht wurde er mit einem anderen Lagerort zusammengelegt.",
-    "labels.locationLoadFailed": "Der Lagerort konnte nicht geöffnet werden. Versuche es noch einmal."
+    "labels.locationLoadFailed": "Der Lagerort konnte nicht geöffnet werden. Versuche es noch einmal.",
+    "tags.scan.openedLocation": "Tag gescannt: Lagerort {{name}} geöffnet."
 }
