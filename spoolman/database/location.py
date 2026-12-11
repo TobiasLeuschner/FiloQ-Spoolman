@@ -7,7 +7,6 @@ out the first time it is asked for, and kept through a rename.
 
 import sqlalchemy
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.database import models
@@ -75,8 +74,7 @@ async def rename(db: AsyncSession, current_name: str, new_name: str) -> None:
     """Move the id and extra field values of a location to its new name. Does not commit.
 
     Renaming onto a location that already has values merges the two; where both have a value
-    for a field, the target keeps its own. The same goes for the id: a merged location keeps
-    the target's.
+    for a field, the target keeps its own. The ids of both locations are kept.
     """
     await _rename_id(db, current_name, new_name)
     source = await get_extra(db, current_name)
@@ -103,23 +101,11 @@ async def clear_extra_field(db: AsyncSession, key: str) -> None:
 
 
 async def _rename_id(db: AsyncSession, current_name: str, new_name: str) -> None:
-    source = await _id_row(db, current_name)
-    if source is None:
-        return
-    target = await _id_row(db, new_name)
-    if target is not None and target.id != source.id:
-        # A merge: the location keeps the target's id, and the source's name is gone.
-        await db.delete(source)
-        await db.flush()
-        return
-    # A rename, or only a change of case on a case-insensitive database (the same row).
-    source.name = new_name
-
-
-async def _id_row(db: AsyncSession, name: str) -> models.LocationId | None:
-    rows = (await db.execute(select(models.LocationId).where(models.LocationId.name == name))).scalars().all()
-    # A case-insensitive database can return a row whose case differs; prefer the exact one.
-    return next((row for row in rows if row.name == name), rows[0] if rows else None)
+    # Every number of the old name moves to the new one. On a merge the target keeps its own
+    # numbers too, so the labels printed for either location still open the merged one.
+    await db.execute(
+        sqlalchemy.update(models.LocationId).where(models.LocationId.name == current_name).values(name=new_name),
+    )
 
 
 async def find_names(db: AsyncSession) -> list[str]:
@@ -138,23 +124,25 @@ async def ensure_ids(db: AsyncSession, names: list[str]) -> dict[str, int]:
     missing = [name for name in dict.fromkeys(names) if name not in ids]
     if not missing:
         return ids
+    # Two requests numbering the same name at once both succeed; the name then has two ids,
+    # both of which open it, and the lower one is the one listed.
     db.add_all([models.LocationId(name=name) for name in missing])
-    try:
-        await db.commit()
-    except IntegrityError:
-        # Another request numbered the same name first; its id is as good as ours.
-        await db.rollback()
+    await db.commit()
     return await _lookup_ids(db, names)
 
 
 async def _lookup_ids(db: AsyncSession, names: list[str]) -> dict[str, int]:
+    """Map each name to its lowest id; names without one are left out."""
     if not names:
         return {}
     rows = (
         await db.execute(select(models.LocationId.id, models.LocationId.name).where(models.LocationId.name.in_(names)))
     ).all()
-    exact = {name: id_ for id_, name in rows}
-    folded = {name.casefold(): id_ for id_, name in rows}
+    exact: dict[str, int] = {}
+    folded: dict[str, int] = {}
+    for id_, name in rows:
+        exact[name] = min(id_, exact.get(name, id_))
+        folded[name.casefold()] = min(id_, folded.get(name.casefold(), id_))
     ids: dict[str, int] = {}
     for name in names:
         # A case-insensitive database matches a name whose case differs.

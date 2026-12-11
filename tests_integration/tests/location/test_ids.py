@@ -69,7 +69,7 @@ def test_rename_keeps_the_id(spool_at: Callable[[str], int]):
     assert _by_id(location_id).json()["name"] == renamed
 
 
-def test_merge_keeps_the_target_id(spool_at: Callable[[str], int]):
+def test_merge_keeps_both_ids(spool_at: Callable[[str], int]):
     source = f"Shelf {uuid.uuid4().hex[:8]}"
     target = f"Shelf {uuid.uuid4().hex[:8]}"
     spool_at(source)
@@ -78,8 +78,23 @@ def test_merge_keeps_the_target_id(spool_at: Callable[[str], int]):
 
     _rename(source, target)
 
-    assert _ids()[target] == ids[target]
-    assert_httpx_code(_by_id(ids[source]), 404)
+    # The labels of both locations still open the merged one, listed under its lowest id.
+    assert _ids()[target] == min(ids[source], ids[target])
+    assert source not in _ids()
+    for location_id in (ids[source], ids[target]):
+        assert _by_id(location_id).json()["name"] == target
+
+
+def test_extra_field_rename_keeps_the_id(spool_at: Callable[[str], int]):
+    # The generic spool-field rename moves a location too, and must take its id along.
+    name = f"Shelf {uuid.uuid4().hex[:8]}"
+    spool_at(name)
+    location_id = _ids()[name]
+
+    result = httpx.patch(f"{URL}/api/v1/spool/field/location", json={"value": name, "new_value": f"{name}-x"})
+    assert_httpx_success(result)
+
+    assert _by_id(location_id).json()["name"] == f"{name}-x"
 
 
 def test_unknown_id_is_404():

@@ -154,13 +154,17 @@ class LocationId(Base):
     write as such. This table only gives each name a number: a rename moves the name and keeps
     the number, so a printed QR code keeps pointing at the same shelf. A row outlives the last
     spool in its location, so a name that comes back gets its old number back.
+
+    The name is deliberately not unique. Merging two locations by renaming one onto the other
+    keeps both numbers, so the labels of both still open the merged location; it is listed under
+    its lowest number.
     """
 
     __tablename__ = "location_id"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     # Sized to match Spool.location, which is what it holds.
-    name: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(64), index=True)
 
 
 class LocationField(Base):
