@@ -1,12 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { test, expect } from "./fixtures";
-import {
-  createSpoolViaModal,
-  navTab,
-  onlyVisible,
-  openApp,
-  unique,
-} from "./helpers";
+import { createSpoolViaModal, navTab, onlyVisible, openApp, unique } from "./helpers";
 
 /**
  * The label/QR subsystem — the single largest piece of new code in client_v2 and,
@@ -36,16 +30,13 @@ test.describe.configure({ mode: "serial" });
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage();
   try {
-    await page.addInitScript(() =>
-      window.localStorage.setItem("PARAGLIDE_LOCALE", "en"),
-    );
+    await page.addInitScript(() => window.localStorage.setItem("PARAGLIDE_LOCALE", "en"));
     await openApp(page);
     await navTab(page, "Labels", "Labels | FiloQ Spoolman");
 
     const select = page.getByLabel("Select label design");
     for (const name of [designName, thermalName]) {
-      if ((await select.locator(`option:text-is("${name}")`).count()) === 0)
-        continue;
+      if ((await select.locator(`option:text-is("${name}")`).count()) === 0) continue;
       await select.selectOption({ label: name });
       page.once("dialog", (dialog) => dialog.accept());
       await page.getByRole("button", { name: "Delete", exact: true }).click();
@@ -68,10 +59,7 @@ test("create a label design and persist it to the server", async ({ page }) => {
   await test.step("create and name a design", async () => {
     await page.getByRole("button", { name: "New", exact: true }).click();
     // "New" offers the default design and the thermal presets; take the default.
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: /^Default/ })
-      .click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Default/ }).click();
 
     // A fresh design starts from a working template rather than a blank canvas.
     const nameField = page.getByPlaceholder("Design name");
@@ -81,9 +69,7 @@ test("create a label design and persist it to the server", async ({ page }) => {
     // The save button doubles as the dirty indicator: "Save" while there are
     // unsaved edits, "Saved" once the server has them.
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: "Saved", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
   });
 
   await test.step("the design comes back after a reload", async () => {
@@ -91,17 +77,13 @@ test("create a label design and persist it to the server", async ({ page }) => {
     // to another browser. A reload is the cheapest proof they were written.
     await page.reload();
     await expect(page.getByLabel("Select label design")).toBeVisible();
-    await expect(
-      page
-        .getByLabel("Select label design")
-        .locator(`option:text-is("${designName}")`),
-    ).toHaveCount(1);
+    await expect(page.getByLabel("Select label design").locator(`option:text-is("${designName}")`)).toHaveCount(
+      1,
+    );
   });
 });
 
-test("create a thermal design from a preset without touching the existing one", async ({
-  page,
-}) => {
+test("create a thermal design from a preset without touching the existing one", async ({ page }) => {
   await openApp(page);
   await navTab(page, "Labels", "Labels | FiloQ Spoolman");
   const select = page.getByLabel("Select label design");
@@ -119,16 +101,12 @@ test("create a thermal design from a preset without touching the existing one", 
     await expect(nameField).toHaveValue("Thermal 50 × 30 mm");
     await nameField.fill(thermalName);
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: "Saved", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
   });
 
   await test.step("it is set up for a thermal label printer", async () => {
     await page.getByRole("button", { name: "Print", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: "Label printer", exact: true }),
-    ).toHaveClass(/active/);
+    await expect(page.getByRole("button", { name: "Label printer", exact: true })).toHaveClass(/active/);
     await expect(page.getByLabel("Resolution")).toHaveValue("203");
     await expect(page.getByText("Rotation")).toBeVisible();
   });
@@ -137,32 +115,22 @@ test("create a thermal design from a preset without touching the existing one", 
     // A new design is added to the stored list; the one made by the previous test
     // must still be there, unchanged.
     await page.reload();
-    await expect(select.locator(`option:text-is("${designName}")`)).toHaveCount(
-      1,
-    );
-    await expect(
-      select.locator(`option:text-is("${thermalName}")`),
-    ).toHaveCount(1);
+    await expect(select.locator(`option:text-is("${designName}")`)).toHaveCount(1);
+    await expect(select.locator(`option:text-is("${thermalName}")`)).toHaveCount(1);
   });
 });
 
-test("render a label for a real spool and download it as a PNG and an AML file", async ({
-  page,
-}) => {
+test("render a label for a real spool and download it as a PNG and an AML file", async ({ page }) => {
   await openApp(page);
   await navTab(page, "Labels", "Labels | FiloQ Spoolman");
 
-  await page
-    .getByLabel("Select label design")
-    .selectOption({ label: designName });
+  await page.getByLabel("Select label design").selectOption({ label: designName });
   await page.getByRole("button", { name: "Print", exact: true }).click();
 
   await test.step("select the spool to print", async () => {
     // The list is long on a seeded instance; narrow it to ours first.
     await page.getByPlaceholder("Search spools...").fill(spool.filamentName);
-    await page
-      .getByRole("checkbox", { name: new RegExp(spool.filamentName) })
-      .check();
+    await page.getByRole("checkbox", { name: new RegExp(spool.filamentName) }).check();
     await expect(page.getByText("1 spool selected")).toBeVisible();
   });
 
@@ -178,9 +146,7 @@ test("render a label for a real spool and download it as a PNG and an AML file",
     const download = await downloadPromise;
 
     // One file per selected spool, named after the spool it belongs to.
-    expect(download.suggestedFilename()).toMatch(
-      /^spoolman-spool-label-\d+\.png$/,
-    );
+    expect(download.suggestedFilename()).toMatch(/^spoolman-spool-label-\d+\.png$/);
 
     // A non-trivial PNG: the renderer really drew the QR code, the swatch and the
     // text, rather than handing back an empty canvas.
@@ -200,17 +166,13 @@ test("render a label for a real spool and download it as a PNG and an AML file",
   });
 
   await test.step("export the same label as an AML file", async () => {
-    await page
-      .getByLabel("File format")
-      .selectOption({ label: "AML label file" });
+    await page.getByLabel("File format").selectOption({ label: "AML label file" });
 
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: "Save as AML" }).click();
     const download = await downloadPromise;
 
-    expect(download.suggestedFilename()).toMatch(
-      /^spoolman-spool-label-\d+\.aml$/,
-    );
+    expect(download.suggestedFilename()).toMatch(/^spoolman-spool-label-\d+\.aml$/);
 
     const path = await download.path();
     expect(path).not.toBeNull();
@@ -227,23 +189,16 @@ test("render a label for a real spool and download it as a PNG and an AML file",
   });
 });
 
-test("the label designer and print panel render without console errors", async ({
-  page,
-}) => {
+test("the label designer and print panel render without console errors", async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on("console", (msg) => {
-    if (msg.type() === "error")
-      consoleErrors.push(`${page.url()}: ${msg.text()}`);
+    if (msg.type() === "error") consoleErrors.push(`${page.url()}: ${msg.text()}`);
   });
-  page.on("pageerror", (err) =>
-    consoleErrors.push(`${page.url()}: ${err.message}`),
-  );
+  page.on("pageerror", (err) => consoleErrors.push(`${page.url()}: ${err.message}`));
 
   await openApp(page);
   await navTab(page, "Labels", "Labels | FiloQ Spoolman");
-  await page
-    .getByLabel("Select label design")
-    .selectOption({ label: designName });
+  await page.getByLabel("Select label design").selectOption({ label: designName });
 
   // The designer mounts a Konva stage; a broken canvas layer shows up here and
   // nowhere else.
@@ -256,21 +211,12 @@ test("the label designer and print panel render without console errors", async (
   await page.getByRole("button", { name: "Print", exact: true }).click();
   await expect(page.getByPlaceholder("Search filaments...")).toBeVisible();
 
-  expect(
-    consoleErrors,
-    `console errors:\n${consoleErrors.join("\n")}`,
-  ).toHaveLength(0);
+  expect(consoleErrors, `console errors:\n${consoleErrors.join("\n")}`).toHaveLength(0);
 });
 
-test("filament printing preserves page selections across backend searches", async ({
-  page,
-}) => {
+test("filament printing preserves page selections across backend searches", async ({ page }) => {
   const filaments = Array.from({ length: 1101 }, (_, i) => ({
-    id: 1101 - i,
-    name: `Picker filament ${1101 - i}`,
-    material: "PLA",
-    diameter: 1.75,
-    density: 1.24,
+    id: 1101 - i, name: `Picker filament ${1101 - i}`, material: "PLA", diameter: 1.75, density: 1.24,
   }));
   const requests: URL[] = [];
   await page.route("**/api/v1/filament?*", async (route) => {
@@ -278,30 +224,18 @@ test("filament printing preserves page selections across backend searches", asyn
     requests.push(url);
     const offset = Number(url.searchParams.get("offset") ?? 0);
     const limit = Number(url.searchParams.get("limit"));
-    const ordered =
-      url.searchParams.get("sort") === "id:asc"
-        ? [...filaments].reverse()
-        : filaments;
-    await route.fulfill({
-      json: ordered.slice(offset, offset + limit),
-      headers: { "X-Total-Count": "1101" },
-    });
+    const ordered = url.searchParams.get("sort") === "id:asc" ? [...filaments].reverse() : filaments;
+    await route.fulfill({ json: ordered.slice(offset, offset + limit), headers: { "X-Total-Count": "1101" } });
   });
   await page.route("**/api/v1/search?*", async (route) => {
     const url = new URL(route.request().url());
     expect(url.searchParams.get("q")).toBe("outside loaded pages");
     expect(url.searchParams.get("color_similarity_threshold")).toBe("20");
-    await route.fulfill({
-      json: {
-        filaments: [{ filament: filaments[1100], match_field: "comment" }],
-      },
-    });
+    await route.fulfill({ json: { filaments: [{ filament: filaments[1100], match_field: "comment" }] } });
   });
   await openApp(page);
   await navTab(page, "Labels", "Labels | FiloQ Spoolman");
-  await page
-    .getByLabel("Select label design")
-    .selectOption({ label: designName });
+  await page.getByLabel("Select label design").selectOption({ label: designName });
   await page.getByRole("button", { name: "Filament", exact: true }).click();
   await page.getByRole("button", { name: "Print", exact: true }).click();
 
@@ -309,26 +243,18 @@ test("filament printing preserves page selections across backend searches", asyn
   const rows = picker.locator(".spool-item input");
   await expect(rows).toHaveCount(100);
   await picker.getByRole("button", { name: "All", exact: true }).click();
-  await expect(
-    picker.getByText("100 filaments selected", { exact: true }),
-  ).toBeVisible();
+  await expect(picker.getByText("100 filaments selected", { exact: true })).toBeVisible();
   await picker.getByRole("button", { name: "Next page" }).click();
   await expect(picker.locator(".spool-item").first()).toContainText("#1001");
   await expect(rows).toHaveCount(100);
   await picker.getByRole("button", { name: "All", exact: true }).click();
-  await expect(
-    picker.getByText("200 filaments selected", { exact: true }),
-  ).toBeVisible();
+  await expect(picker.getByText("200 filaments selected", { exact: true })).toBeVisible();
 
-  await picker
-    .getByPlaceholder("Search filaments...")
-    .fill("outside loaded pages");
+  await picker.getByPlaceholder("Search filaments...").fill("outside loaded pages");
   await expect(rows).toHaveCount(1);
   await expect(picker.locator(".spool-item")).toContainText("#1 ·");
   await picker.getByRole("button", { name: "All", exact: true }).click();
-  await expect(
-    picker.getByText("201 filaments selected", { exact: true }),
-  ).toBeVisible();
+  await expect(picker.getByText("201 filaments selected", { exact: true })).toBeVisible();
   await picker.getByPlaceholder("Search filaments...").fill("");
   await expect(rows).toHaveCount(100);
   await expect(picker.locator(".spool-item input:checked")).toHaveCount(100);
@@ -337,18 +263,10 @@ test("filament printing preserves page selections across backend searches", asyn
   await expect(picker.locator(".spool-item input:checked")).toHaveCount(100);
   await picker.getByRole("button", { name: "#", exact: true }).click();
   await expect(picker.locator(".spool-item").first()).toContainText("#1 ·");
-  await expect(
-    picker.getByText("201 filaments selected", { exact: true }),
-  ).toBeVisible();
+  await expect(picker.getByText("201 filaments selected", { exact: true })).toBeVisible();
 
   // LabelDesigner still loads preview batches; picker requests stay bounded.
-  const pages = requests.filter(
-    (url) => url.searchParams.get("limit") !== "1000",
-  );
-  expect(pages.some((url) => url.searchParams.get("offset") === "100")).toBe(
-    true,
-  );
-  expect(pages.every((url) => url.searchParams.get("limit") === "100")).toBe(
-    true,
-  );
+  const pages = requests.filter((url) => url.searchParams.get("limit") !== "1000");
+  expect(pages.some((url) => url.searchParams.get("offset") === "100")).toBe(true);
+  expect(pages.every((url) => url.searchParams.get("limit") === "100")).toBe(true);
 });
