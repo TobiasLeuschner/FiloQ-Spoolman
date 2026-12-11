@@ -182,15 +182,17 @@ export function locationElements(id: string, w: number, h: number): LabelElement
 	}
 
 	// QR on the left, the name beside it. Room for two lines of the name, so a
-	// "Dry Box 3" or "Shelf B / top" wraps rather than shrinking; the block sits
-	// in the middle of the label's height.
-	const qrSize = Math.min(h - 2 * pad, w * 0.45);
+	// "Dry Box 3" or "Shelf B / top" wraps rather than shrinking. On a big label
+	// the QR takes a bit over a third of the width: it scans just as well, and the
+	// name is what is read from across the room.
+	const qrSize = Math.min(h - 2 * pad, w * 0.4);
 	const tx = pad + qrSize + gap;
 	const tw = w - tx - pad;
-	// About ten characters a line at this size; bounded by what two lines can take
-	// in the height, and never so big a label reads like a poster.
-	const size = Math.max(2.5, Math.min(tw / 5.5, (h - 2 * pad) / 2.6, 12));
-	const y = Math.max(pad, h / 2 - size * 1.15);
+	// About eight characters a line at this size; bounded by what two lines can
+	// take in the height, and never so big a label reads like a poster.
+	const size = Math.max(2.5, Math.min(tw / 5, (h - 2 * pad) / 2.6, 12));
+	// A one-line name sits in the middle of the label; a second line still fits.
+	const y = Math.max(pad, Math.min(h / 2 - size * 0.6, h - pad - size * 2.3));
 	return [
 		qr(`${id}-qr`, pad, (h - qrSize) / 2, qrSize),
 		text(`${id}-name`, tx, y, tw, DEFAULT_LOCATION_TEXT, { size, bold: true, wrap: true })
