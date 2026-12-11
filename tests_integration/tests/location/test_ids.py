@@ -84,6 +84,12 @@ def test_merge_keeps_both_ids(spool_at: Callable[[str], int]):
     for location_id in (ids[source], ids[target]):
         assert _by_id(location_id).json()["name"] == target
 
+    # The full list, as a copy of this instance reads it, holds both.
+    result = httpx.get(f"{URL}/api/v1/location-id", params={"all": "true"})
+    assert_httpx_success(result)
+    every = {(ref["id"], ref["name"]) for ref in result.json()}
+    assert {(ids[source], target), (ids[target], target)} <= every
+
 
 def test_extra_field_rename_keeps_the_id(spool_at: Callable[[str], int]):
     # The generic spool-field rename moves a location too, and must take its id along.

@@ -152,6 +152,12 @@ async def _lookup_ids(db: AsyncSession, names: list[str]) -> dict[str, int]:
     return ids
 
 
+async def all_ids(db: AsyncSession) -> list[tuple[int, str]]:
+    """Get every (id, name) pair, ordered by id."""
+    rows = await db.execute(select(models.LocationId.id, models.LocationId.name).order_by(models.LocationId.id))
+    return [(id_, name) for id_, name in rows.tuples().all()]
+
+
 async def get_name(db: AsyncSession, location_id: int) -> str | None:
     """Get the name of the location with this id, or None if no location has it."""
     row = await db.get(models.LocationId, location_id)

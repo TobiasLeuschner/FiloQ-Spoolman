@@ -234,3 +234,37 @@ async def test_source_requiring_sign_in(monkeypatch: pytest.MonkeyPatch):
     assert e.value.code == "unauthorized"
     async with migration.SourceClient("old-pi:7912", "spoolman_k") as client:
         assert (await client.fetch()).version == "0.22.1"
+
+
+# A FiloQ Spoolman source with stable location ids: Shelf A holds two (a merge), and
+# "Old box" no longer has spools but its labels are still around.
+LOCATION_IDS = [{"id": 3, "name": "Shelf A"}, {"id": 5, "name": "Shelf A"}, {"id": 9, "name": "Old box"}]
+
+
+def filoq_source_handler(request: httpx.Request) -> httpx.Response:
+    if request.url.path == "/api/v1/location-id":
+        assert request.url.params.get("all") == "true"
+        return httpx.Response(200, json=LOCATION_IDS)
+    return source_handler(request)
+
+
+@pytest.mark.asyncio
+async def test_location_ids_are_kept(db: AsyncSession, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(migration, "source_transport", httpx.MockTransport(filoq_source_handler))
+    # An id this empty instance handed out before: replaced by the source's numbering.
+    db.add(models.LocationId(id=3, name="Leftover"))
+    await db.commit()
+
+    await migration.run(db, await fetch())
+
+    rows = (await db.execute(select(models.LocationId).order_by(models.LocationId.id))).scalars().all()
+    assert [(r.id, r.name) for r in rows] == [(3, "Shelf A"), (5, "Shelf A"), (9, "Old box")]
+
+
+@pytest.mark.asyncio
+async def test_source_without_location_ids(db: AsyncSession):
+    # Original Spoolman has no /location-id: nothing to take over, nothing fails.
+    source = await fetch()
+    assert source.location_ids == []
+    await migration.run(db, source)
+    assert (await db.execute(select(models.LocationId))).scalars().all() == []

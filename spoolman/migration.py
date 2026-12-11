@@ -11,8 +11,9 @@ What moves:
 
 * vendors, filaments and spools (archived ones too), with timestamps, used weight and
   extra field values;
-* NFC tags linked to spools and filaments, and extra field values of locations, when the
-  source is a FiloQ Spoolman;
+* NFC tags linked to spools and filaments, extra field values of locations and the
+  locations' stable ids (so printed location labels keep working), when the source is a
+  FiloQ Spoolman;
 * settings this instance knows, except instance-specific ones (the base URL and the
   sign-in settings). Extra field definitions are merged: a field this instance already
   has keeps its definition.
@@ -28,7 +29,7 @@ from typing import Any
 from urllib.parse import quote
 
 import httpx
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.database import models
@@ -37,6 +38,9 @@ from spoolman.settings import SETTINGS
 from spoolman.tags import TARGET_FILAMENT, TARGET_SPOOL
 
 logger = logging.getLogger(__name__)
+
+# Mirrors the Spool.location column width.
+LOCATION_MAX_LENGTH = 64
 
 # Settings that describe this instance rather than the data in it.
 EXCLUDED_SETTINGS = frozenset({"base_url", "auth_anonymous_read", "auth_audit_retention_days"})
@@ -74,6 +78,8 @@ class SourceData:
     spools: list[dict[str, Any]]
     settings: dict[str, str]
     locations: dict[str, dict[str, str]] = field(default_factory=dict)
+    # (id, name) of every location id, merged and unused ones included.
+    location_ids: list[tuple[int, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -194,6 +200,15 @@ class SourceClient:
                 if extra:
                     locations[name] = {k: v for k, v in extra.items() if isinstance(v, str)}
 
+        # Stable location ids exist on FiloQ Spoolman only; all=true lists every one.
+        location_ids: list[tuple[int, str]] = []
+        for ref in await self.get("/location-id", {"all": "true"}, optional=True) or []:
+            if not isinstance(ref, dict):
+                continue
+            id_, name = ref.get("id"), ref.get("name")
+            if isinstance(id_, int) and isinstance(name, str) and name and len(name) <= LOCATION_MAX_LENGTH:
+                location_ids.append((id_, name))
+
         return SourceData(
             version=str(info["version"]),
             vendors=vendors,
@@ -201,6 +216,7 @@ class SourceClient:
             spools=spools,
             settings=settings,
             locations=locations,
+            location_ids=location_ids,
         )
 
 
@@ -295,7 +311,7 @@ async def _reset_sequences(db: AsyncSession) -> None:
     """
     if db.bind.dialect.name != "postgresql":
         return
-    for table in (*ID_TABLES, "tag"):
+    for table in (*ID_TABLES, "tag", "location_id"):
         await db.execute(
             text(
                 f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), "  # noqa: S608 - fixed table names
@@ -394,6 +410,20 @@ async def _add_rows(db: AsyncSession, source: SourceData, now: datetime) -> int:
     return len(seen_uids)
 
 
+async def _add_location_ids(db: AsyncSession, source: SourceData) -> None:
+    """Take over the source's location ids, so labels printed there keep working here."""
+    if not source.location_ids:
+        return
+    # This instance holds no spools, so any ids it has are for names that come back with the
+    # source's numbers; the source's ids replace them.
+    await db.execute(delete(models.LocationId))
+    seen: set[int] = set()
+    for id_, name in source.location_ids:
+        if id_ not in seen:
+            seen.add(id_)
+            db.add(models.LocationId(id=id_, name=name))
+
+
 async def run(db: AsyncSession, source: SourceData) -> MigrationCounts:
     """Write `source` into this instance. All or nothing."""
     existing = await target_counts(db)
@@ -412,6 +442,7 @@ async def run(db: AsyncSession, source: SourceData) -> MigrationCounts:
         result.extra_fields = await _merge_extra_field_settings(db, source, now)
 
         result.tags = await _add_rows(db, source, now)
+        await _add_location_ids(db, source)
         await db.flush()
         await _reset_sequences(db)
         await db.commit()

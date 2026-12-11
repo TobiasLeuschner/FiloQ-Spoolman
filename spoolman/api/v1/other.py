@@ -3,7 +3,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, RootModel, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -161,16 +161,21 @@ async def find_locations(
     name="Find location ids",
     description=(
         "Get every location in use, the locations of spools and those with extra field values, with its id. "
-        "A location is numbered the first time it is listed; renaming it keeps its id."
+        "A location is numbered the first time it is listed; renaming it keeps its id. "
+        "With all=true, every id is listed, ordered by id: also the further ids of merged locations "
+        "and those of locations no longer in use, so that a copy of this instance keeps them all."
     ),
     dependencies=[Depends(require_level(Level.READ))],
 )
 async def find_location_ids(
     *,
     db: Annotated[AsyncSession, Depends(get_db_session)],
+    all_ids: Annotated[bool, Query(alias="all")] = False,
 ) -> list[LocationRef]:
     names = await db_location.find_names(db)
     ids = await db_location.ensure_ids(db, names)
+    if all_ids:
+        return [LocationRef(id=id_, name=name) for id_, name in await db_location.all_ids(db)]
     return sorted(
         (LocationRef(id=ids[name], name=name) for name in names if name in ids),
         key=lambda ref: ref.name.casefold(),
