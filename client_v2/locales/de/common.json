@@ -1023,5 +1023,6 @@
     "labels.presetDefaultHint": "50 × 25 mm mit Farbfeld, für Papier und Farbdrucker",
     "labels.presetThermal": "Thermo-Etikettendrucker",
     "labels.presetThermalHint": "Schwarz-weiß, ohne Farbfeld, ein Etikett pro Seite mit 203 dpi. Wähle die Größe deiner Etiketten; danach lässt sich alles weiter anpassen.",
-    "labels.presetName": "Thermo {{w}} × {{h}} mm"
+    "labels.presetName": "Thermo {{w}} × {{h}} mm",
+    "labels.storeFailed": "Die Etiketten konnten nicht gespeichert werden, es wurde nichts geändert. Lade die Seite neu und versuche es noch einmal."
 }

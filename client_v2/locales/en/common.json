@@ -1016,5 +1016,6 @@
     "labels.presetDefaultHint": "50 × 25 mm with colour swatch, for paper and colour printers",
     "labels.presetThermal": "Thermal label printer",
     "labels.presetThermalHint": "Black and white, no colour swatch, one label per page at 203 dpi. Pick the size of your labels; you can still change everything afterwards.",
-    "labels.presetName": "Thermal {{w}} × {{h}} mm"
+    "labels.presetName": "Thermal {{w}} × {{h}} mm",
+    "labels.storeFailed": "Couldn't save the label designs, so nothing was changed. Reload the page and try again."
 }
