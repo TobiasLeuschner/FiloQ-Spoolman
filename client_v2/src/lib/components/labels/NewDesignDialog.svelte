@@ -58,8 +58,12 @@
 	}}
 />
 
-{#snippet presetGrid(list: { preset: LabelPreset; design: LabelDesign }[], binding: LabelBinding)}
-	<div class="grid">
+{#snippet presetGrid(
+	list: { preset: LabelPreset; design: LabelDesign }[],
+	binding: LabelBinding,
+	labelledby: string
+)}
+	<div class="grid" role="group" aria-labelledby={labelledby}>
 		{#each list as { preset, design } (preset.id)}
 			<button class="tile" onclick={() => onpick(preset)}>
 				<div class="preview">
@@ -98,13 +102,13 @@
 					</button>
 				</div>
 
-				<div class="section">{m['labels.presetThermal']()}</div>
+				<div class="section" id="preset-thermal">{m['labels.presetThermal']()}</div>
 				<p class="hint">{m['labels.presetThermalHint']()}</p>
-				{@render presetGrid(presets, SAMPLE_BINDING)}
+				{@render presetGrid(presets, SAMPLE_BINDING, 'preset-thermal')}
 
-				<div class="section">{m['labels.presetLocation']()}</div>
+				<div class="section" id="preset-location">{m['labels.presetLocation']()}</div>
 				<p class="hint">{m['labels.presetLocationHint']()}</p>
-				{@render presetGrid(locationPresets, SAMPLE_LOCATION_BINDING)}
+				{@render presetGrid(locationPresets, SAMPLE_LOCATION_BINDING, 'preset-location')}
 			</div>
 		</div>
 	</div>
