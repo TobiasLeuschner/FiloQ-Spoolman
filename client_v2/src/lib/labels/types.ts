@@ -170,6 +170,19 @@ export interface PrintLayout {
 	copies: number;
 	/** Cut-guide drawing around each cell. */
 	border: 'none' | 'border';
+	/**
+	 * Clockwise rotation of each label on its page (label mode only). Label
+	 * printer drivers disagree on which way round a roll feeds, and Chromium
+	 * hides its orientation picker once the page size is fixed, so the turn has
+	 * to happen here: at 90 the page becomes h×w and the label is drawn sideways.
+	 */
+	rotate: 0 | 90;
+	/**
+	 * Nudge in mm of the label on its page (label mode only), measured on the
+	 * printed page after rotation: positive x moves right, positive y moves
+	 * down. Corrects a driver or printer that lands the label off-center.
+	 */
+	offset: { x: number; y: number };
 }
 
 export const DEFAULT_LAYOUT: PrintLayout = {
@@ -185,7 +198,9 @@ export const DEFAULT_LAYOUT: PrintLayout = {
 	spacing: { h: 2, v: 2 },
 	skip: 0,
 	copies: 1,
-	border: 'none'
+	border: 'none',
+	rotate: 0,
+	offset: { x: 0, y: 0 }
 };
 
 /**

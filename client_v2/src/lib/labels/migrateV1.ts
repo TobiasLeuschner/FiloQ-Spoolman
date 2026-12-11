@@ -153,7 +153,10 @@ function mapLayout(ps: V1PrintSettings): PrintLayout {
 		skip: Math.max(0, ps.skipItems ?? 0),
 		copies: Math.max(1, ps.itemCopies ?? 1),
 		// v2 has no separate "grid" mode; fold it into a plain border.
-		border: ps.borderShowMode === 'none' ? 'none' : 'border'
+		border: ps.borderShowMode === 'none' ? 'none' : 'border',
+		// v1 only had sheet printing, so nothing to carry over for label mode.
+		rotate: DEFAULT_LAYOUT.rotate,
+		offset: { ...DEFAULT_LAYOUT.offset }
 	};
 }
 

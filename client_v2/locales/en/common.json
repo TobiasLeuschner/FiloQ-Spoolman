@@ -1006,5 +1006,9 @@
     "stocktake.item.markNew": "New",
     "stocktake.item.markNewHelp": "Found and still sealed: counts as full, no need to weigh it.",
     "stocktake.item.newFull": "Full (new)",
-    "stocktake.item.expectedGross": "≈ {{weight}} on the scale"
+    "stocktake.item.expectedGross": "≈ {{weight}} on the scale",
+    "labels.rotate": "Rotation",
+    "labels.offsetX": "Offset right",
+    "labels.offsetY": "Offset down",
+    "labels.alignHint": "If the label comes out sideways, turn it by 90°. If it lands off-center, nudge it in mm; negative values move it left or up."
 }

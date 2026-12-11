@@ -6,7 +6,16 @@
 	import LabelCanvas from './LabelCanvas.svelte';
 	import { labelKind, type LabelKind, type LabelDesign } from '$lib/labels/types';
 	import type { LabelBinding } from '$lib/labels/template';
-	import { PAPER_NAMES, layoutMargin, paperSize, sheetGrid } from '$lib/labels/paper';
+	import {
+		MAX_LABEL_OFFSET,
+		PAPER_NAMES,
+		labelOffset,
+		labelPageSize,
+		labelRotation,
+		layoutMargin,
+		paperSize,
+		sheetGrid
+	} from '$lib/labels/paper';
 	import { printLabels, exportLabels, ZIP_THRESHOLD } from '$lib/labels/print';
 	import { EXPORT_FORMATS, resolveExportFormat } from '$lib/labels/export';
 	import { spoolSource } from '$lib/api/spoolSource';
@@ -680,8 +689,41 @@
 					/></label
 				>
 			</div>
+			<div class="fld" role="group" aria-labelledby="label-rotate-head">
+				<span id="label-rotate-head">{m['labels.rotate']()}</span>
+				<div class="seg">
+					<button class:active={labelRotation(layout) === 0} onclick={() => (layout.rotate = 0)}>0°</button>
+					<button class:active={labelRotation(layout) === 90} onclick={() => (layout.rotate = 90)}>90°</button
+					>
+				</div>
+			</div>
+			<div class="row2">
+				<label class="fld"
+					>{m['labels.offsetX']()}<NumberInput
+						dense
+						min={-MAX_LABEL_OFFSET}
+						max={MAX_LABEL_OFFSET}
+						step={0.5}
+						unit="mm"
+						value={labelOffset(layout).x}
+						onchange={(v) => (layout.offset = { ...labelOffset(layout), x: v })}
+					/></label
+				>
+				<label class="fld"
+					>{m['labels.offsetY']()}<NumberInput
+						dense
+						min={-MAX_LABEL_OFFSET}
+						max={MAX_LABEL_OFFSET}
+						step={0.5}
+						unit="mm"
+						value={labelOffset(layout).y}
+						onchange={(v) => (layout.offset = { ...labelOffset(layout), y: v })}
+					/></label
+				>
+			</div>
+			<p class="help">{m['labels.alignHint']()}</p>
 			<div class="grid-info">
-				{m['labels.onePerLabel']({ w: design.label.w, h: design.label.h })}
+				{m['labels.onePerLabel'](labelPageSize(layout, design.label))}
 			</div>
 		{:else}
 			<!-- File export has no page geometry to configure: the file *is* the label.
