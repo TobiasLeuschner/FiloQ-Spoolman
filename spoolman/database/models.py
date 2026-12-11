@@ -147,6 +147,22 @@ class SpoolField(Base):
     value: Mapped[str] = mapped_column(Text())
 
 
+class LocationId(Base):
+    """The stable id of a location, for labels that must survive a rename.
+
+    A location stays a string on a spool (`Spool.location`), which external clients read and
+    write as such. This table only gives each name a number: a rename moves the name and keeps
+    the number, so a printed QR code keeps pointing at the same shelf. A row outlives the last
+    spool in its location, so a name that comes back gets its old number back.
+    """
+
+    __tablename__ = "location_id"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    # Sized to match Spool.location, which is what it holds.
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+
+
 class LocationField(Base):
     """An extra field value of a location.
 

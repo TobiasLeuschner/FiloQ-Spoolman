@@ -1,11 +1,13 @@
-"""Helper functions for the extra fields of locations.
+"""Helper functions for the extra fields and ids of locations.
 
 Locations are not rows: a location is the string in `Spool.location`. Its extra field values
-are therefore addressed by name.
+are therefore addressed by name. Its id (`location_id`) is only a number for that name, handed
+out the first time it is asked for, and kept through a rename.
 """
 
 import sqlalchemy
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.database import models
@@ -70,11 +72,13 @@ async def find_by_extra(db: AsyncSession, extra_field_filters: dict[str, str]) -
 
 
 async def rename(db: AsyncSession, current_name: str, new_name: str) -> None:
-    """Move the extra field values of a location to its new name. Does not commit.
+    """Move the id and extra field values of a location to its new name. Does not commit.
 
     Renaming onto a location that already has values merges the two; where both have a value
-    for a field, the target keeps its own.
+    for a field, the target keeps its own. The same goes for the id: a merged location keeps
+    the target's.
     """
+    await _rename_id(db, current_name, new_name)
     source = await get_extra(db, current_name)
     if not source or current_name == new_name:
         return
@@ -96,3 +100,71 @@ async def clear_extra_field(db: AsyncSession, key: str) -> None:
         sqlalchemy.delete(models.LocationField).where(models.LocationField.key == key),
     )
     await db.commit()
+
+
+async def _rename_id(db: AsyncSession, current_name: str, new_name: str) -> None:
+    source = await _id_row(db, current_name)
+    if source is None:
+        return
+    target = await _id_row(db, new_name)
+    if target is not None and target.id != source.id:
+        # A merge: the location keeps the target's id, and the source's name is gone.
+        await db.delete(source)
+        await db.flush()
+        return
+    # A rename, or only a change of case on a case-insensitive database (the same row).
+    source.name = new_name
+
+
+async def _id_row(db: AsyncSession, name: str) -> models.LocationId | None:
+    rows = (await db.execute(select(models.LocationId).where(models.LocationId.name == name))).scalars().all()
+    # A case-insensitive database can return a row whose case differs; prefer the exact one.
+    return next((row for row in rows if row.name == name), rows[0] if rows else None)
+
+
+async def find_names(db: AsyncSession) -> list[str]:
+    """Find every location in use: the locations of spools and those with extra field values."""
+    candidates = sqlalchemy.union(
+        select(models.Spool.location.label("name")).where(models.Spool.location.is_not(None)),
+        select(models.LocationField.location.label("name")),
+    )
+    rows = await db.execute(candidates)
+    return [row[0] for row in rows.all() if row[0] != ""]
+
+
+async def ensure_ids(db: AsyncSession, names: list[str]) -> dict[str, int]:
+    """Get the id of each location name, handing out a new one where a name has none yet."""
+    ids = await _lookup_ids(db, names)
+    missing = [name for name in dict.fromkeys(names) if name not in ids]
+    if not missing:
+        return ids
+    db.add_all([models.LocationId(name=name) for name in missing])
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Another request numbered the same name first; its id is as good as ours.
+        await db.rollback()
+    return await _lookup_ids(db, names)
+
+
+async def _lookup_ids(db: AsyncSession, names: list[str]) -> dict[str, int]:
+    if not names:
+        return {}
+    rows = (
+        await db.execute(select(models.LocationId.id, models.LocationId.name).where(models.LocationId.name.in_(names)))
+    ).all()
+    exact = {name: id_ for id_, name in rows}
+    folded = {name.casefold(): id_ for id_, name in rows}
+    ids: dict[str, int] = {}
+    for name in names:
+        # A case-insensitive database matches a name whose case differs.
+        id_ = exact.get(name, folded.get(name.casefold()))
+        if id_ is not None:
+            ids[name] = id_
+    return ids
+
+
+async def get_name(db: AsyncSession, location_id: int) -> str | None:
+    """Get the name of the location with this id, or None if no location has it."""
+    row = await db.get(models.LocationId, location_id)
+    return row.name if row is not None else None

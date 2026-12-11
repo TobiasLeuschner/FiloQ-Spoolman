@@ -76,7 +76,7 @@
 		}
 	}
 
-	// A scanned code that decodes to a Spoolman spool or filament opens it in the
+	// A scanned code that decodes to a Spoolman spool, filament or location opens it in the
 	// Library. Non-Spoolman codes are ignored so the camera keeps scanning.
 	function onDecode(result: QrScanner.ScanResult) {
 		const ref = parseSpoolCode(result.data);
@@ -86,7 +86,9 @@
 			return;
 		}
 		close();
-		goto(resolve(`/?sel=${ref.kind}:${ref.id}`));
+		// A location code carries the location's id; its route looks up the name.
+		if (ref.kind === 'location') goto(resolve(`/location/show/${ref.id}`));
+		else goto(resolve(`/?sel=${ref.kind}:${ref.id}`));
 	}
 
 	/** Map a getUserMedia DOMException to a friendly reason (by its `name`). */

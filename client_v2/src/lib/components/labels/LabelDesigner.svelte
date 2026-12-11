@@ -7,6 +7,8 @@
 	import { fields } from '$lib/stores/fields.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
 	import { spoolSource } from '$lib/api/spoolSource';
+	import { getLocationIds, type LocationRef } from '$lib/api/locations';
+	import { isAbortError } from '$lib/api/http';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import type { Spool, Filament } from '$lib/types';
 	import * as m from '$lib/paraglide/messages';
@@ -35,7 +37,18 @@
 		void kind;
 		previewId = '';
 	});
+	// Locations aren't in the inventory cache; they are one short list.
+	let previewLocations = $state<LocationRef[]>([]);
 	$effect(() => {
+		if (kind === 'location') {
+			const ctrl = new AbortController();
+			getLocationIds(ctrl.signal)
+				.then((list) => (previewLocations = list))
+				.catch((e) => {
+					if (!isAbortError(e, ctrl.signal)) console.error('Failed to load locations for preview', e);
+				});
+			return () => ctrl.abort();
+		}
 		if (kind === 'filament') {
 			if (inventory.filaments.length === 0) {
 				spoolSource.listFilaments().catch((e) => console.error('Failed to load filaments for preview', e));
@@ -65,6 +78,10 @@
 	}
 	const previewBinding = $derived.by<LabelBinding | undefined>(() => {
 		if (previewId === '') return undefined;
+		if (kind === 'location') {
+			const location = previewLocations.find((l) => String(l.id) === previewId);
+			return location ? { location } : undefined;
+		}
 		if (kind === 'filament') {
 			const filament = inventory.filamentById(previewId);
 			if (!filament) return undefined;
@@ -213,7 +230,11 @@
 				onchange={(e) => (previewId = e.currentTarget.value)}
 			>
 				<option value="">{m['labels.sampleData']()}</option>
-				{#if kind === 'filament'}
+				{#if kind === 'location'}
+					{#each previewLocations as l (l.id)}
+						<option value={String(l.id)}>{l.name}</option>
+					{/each}
+				{:else if kind === 'filament'}
 					{#each previewFilaments as f (f.id)}
 						<option value={f.id}>{filamentLabel(f)}</option>
 					{/each}

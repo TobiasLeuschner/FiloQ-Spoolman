@@ -4,6 +4,7 @@ import {
 	setDesignKind,
 	DEFAULT_SPOOL_TEXT,
 	DEFAULT_FILAMENT_TEXT,
+	DEFAULT_LOCATION_TEXT,
 	type LabelDesign,
 	type TextElement
 } from './types';
@@ -30,6 +31,16 @@ describe('setDesignKind', () => {
 		d.elements = [{ ...(d.elements[1] as TextElement), template: legacy }];
 		setDesignKind(d, 'filament');
 		expect(templates(d)).toEqual(['**{filament.name}**\n{filament.material}\n#{filament.id}']);
+	});
+
+	it('turns the default id line into the name on a location label, and back', () => {
+		const d = newDesign('x');
+		setDesignKind(d, 'location');
+		expect(templates(d)).toContain(DEFAULT_LOCATION_TEXT);
+		expect(templates(d)).not.toContain(DEFAULT_SPOOL_TEXT);
+
+		setDesignKind(d, 'spool');
+		expect(templates(d)).toContain(DEFAULT_SPOOL_TEXT);
 	});
 
 	it('leaves user-edited templates alone', () => {

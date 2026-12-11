@@ -1,5 +1,11 @@
 import type { LabelBinding } from './template';
-import { DEFAULT_LAYOUT, DEFAULT_SPOOL_TEXT, type LabelDesign, type LabelElement } from './types';
+import {
+	DEFAULT_LAYOUT,
+	DEFAULT_LOCATION_TEXT,
+	DEFAULT_SPOOL_TEXT,
+	type LabelDesign,
+	type LabelElement
+} from './types';
 
 // Ready-made designs for common thermal label sizes. Thermal printers print one
 // colour, so these use pure black only: no filament-colour swatch (it would come
@@ -10,6 +16,9 @@ import { DEFAULT_LAYOUT, DEFAULT_SPOOL_TEXT, type LabelDesign, type LabelElement
 // The layout is computed from the size rather than drawn per preset, so every
 // size gets the same structure scaled to fit: QR on the left, text on the right,
 // and on roomier labels a couple of extra lines (diameter, temperatures).
+//
+// Location presets label a shelf, box or printer instead of a spool: the QR (the
+// location's stable id) and the name as large as it fits, nothing else.
 
 export interface LabelPreset {
 	/** Stable id, e.g. `thermal-50x30`. */
@@ -19,6 +28,8 @@ export interface LabelPreset {
 	h: number;
 	/** Where the size is commonly found, shown next to it in the picker. */
 	note?: string;
+	/** What the design labels. Defaults to spools. */
+	kind?: 'spool' | 'location';
 }
 
 /** The sizes on offer, smallest first. */
@@ -36,6 +47,18 @@ export const THERMAL_PRESETS: LabelPreset[] = [
 	{ id: 'thermal-100x50', w: 100, h: 50 },
 	{ id: 'thermal-102x51', w: 102, h: 51, note: '4 × 2″' }
 ];
+
+/** Location label sizes: a shelf edge takes a long strip, a box a bigger label. */
+export const LOCATION_PRESETS: LabelPreset[] = [
+	{ id: 'location-25x25', w: 25, h: 25 },
+	{ id: 'location-40x20', w: 40, h: 20 },
+	{ id: 'location-50x25', w: 50, h: 25 },
+	{ id: 'location-50x30', w: 50, h: 30 },
+	{ id: 'location-62x29', w: 62, h: 29, note: 'Brother DK-11209' },
+	{ id: 'location-60x40', w: 60, h: 40 },
+	{ id: 'location-76x51', w: 76, h: 51, note: '3 × 2″' },
+	{ id: 'location-102x51', w: 102, h: 51, note: '4 × 2″' }
+].map((p) => ({ ...p, kind: 'location' as const }));
 
 /** Native density of most thermal label printers. */
 const THERMAL_DPI = 203;
@@ -135,15 +158,55 @@ export function thermalElements(id: string, w: number, h: number): LabelElement[
 	return els;
 }
 
+/**
+ * Elements for a location label of the given size: the QR and the location's
+ * name, as large as the label allows. Ids are prefixed with `id`.
+ */
+export function locationElements(id: string, w: number, h: number): LabelElement[] {
+	const pad = Math.max(1.2, Math.min(w, h) * 0.05);
+	const gap = pad;
+
+	// Small, squarish labels: QR on top, the name centred underneath on one line.
+	if (w / h < 1.35 && w <= 30) {
+		const size = Math.max(2, h * 0.12);
+		const line = size * 1.1;
+		const qrSize = Math.min(w - 2 * pad, h - 2 * pad - line - gap / 2);
+		return [
+			qr(`${id}-qr`, (w - qrSize) / 2, pad, qrSize),
+			text(`${id}-name`, pad, h - pad - line, w - 2 * pad, DEFAULT_LOCATION_TEXT, {
+				size,
+				bold: true,
+				align: 'center'
+			})
+		];
+	}
+
+	// QR on the left, the name beside it. Room for two lines of the name, so a
+	// "Dry Box 3" or "Shelf B / top" wraps rather than shrinking; the block sits
+	// in the middle of the label's height.
+	const qrSize = Math.min(h - 2 * pad, w * 0.45);
+	const tx = pad + qrSize + gap;
+	const tw = w - tx - pad;
+	// About ten characters a line at this size; bounded by what two lines can take
+	// in the height, and never so big a label reads like a poster.
+	const size = Math.max(2.5, Math.min(tw / 5.5, (h - 2 * pad) / 2.6, 12));
+	const y = Math.max(pad, h / 2 - size * 1.15);
+	return [
+		qr(`${id}-qr`, pad, (h - qrSize) / 2, qrSize),
+		text(`${id}-name`, tx, y, tw, DEFAULT_LOCATION_TEXT, { size, bold: true, wrap: true })
+	];
+}
+
 /** A fresh design for a preset, ready to print on a thermal label printer. */
 export function presetDesign(id: string, preset: LabelPreset, name: string): LabelDesign {
+	const location = preset.kind === 'location';
 	return {
 		id,
 		name,
-		kind: 'spool',
+		kind: location ? 'location' : 'spool',
 		label: { w: preset.w, h: preset.h },
 		layout: { ...structuredClone(DEFAULT_LAYOUT), mode: 'label', dpi: THERMAL_DPI },
-		elements: thermalElements(id, preset.w, preset.h)
+		elements: location ? locationElements(id, preset.w, preset.h) : thermalElements(id, preset.w, preset.h)
 	};
 }
 
@@ -188,3 +251,6 @@ export const SAMPLE_BINDING: LabelBinding = {
 		extra: {}
 	}
 };
+
+/** A made-up location for previewing location presets in the picker. */
+export const SAMPLE_LOCATION_BINDING: LabelBinding = { location: { id: 7, name: 'Shelf A' } };

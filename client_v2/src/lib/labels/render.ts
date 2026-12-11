@@ -1,5 +1,5 @@
 import type { LabelElement, LabelKind } from './types';
-import { resolveTemplate, type LabelBinding } from './template';
+import { resolveTemplate, subjectId as labelSubjectId, type LabelBinding } from './template';
 import { qrContent, qrPathData, qrTemplate } from './qr';
 
 // Turns a design element into a Konva shape spec (in mm units — the Konva layer
@@ -84,8 +84,8 @@ export function elementToShape(el: LabelElement, ctx: RenderContext): ShapeSpec 
 	switch (el.type) {
 		case 'qr': {
 			const qrCtx = { baseUrl: ctx.baseUrl, kind: ctx.kind };
-			// The QR's subject is the spool (spool labels) or filament (filament labels).
-			const subjectId = ctx.kind === 'filament' ? ctx.binding?.filament?.id : ctx.binding?.spool?.id;
+			// The QR's subject is the label's spool, filament or location.
+			const subjectId = labelSubjectId(ctx.binding, ctx.kind ?? 'spool');
 			// With no bound subject (editor canvas), preview the template with id 0 so
 			// the QR's module density matches what will actually print for this
 			// encoding — a long URL/custom target is denser than the compact scheme.

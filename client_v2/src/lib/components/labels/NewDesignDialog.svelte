@@ -6,7 +6,15 @@
 	import * as m from '$lib/paraglide/messages';
 	import LabelCanvas from './LabelCanvas.svelte';
 	import { newDesign, type LabelDesign } from '$lib/labels/types';
-	import { SAMPLE_BINDING, THERMAL_PRESETS, presetDesign, type LabelPreset } from '$lib/labels/presets';
+	import type { LabelBinding } from '$lib/labels/template';
+	import {
+		LOCATION_PRESETS,
+		SAMPLE_BINDING,
+		SAMPLE_LOCATION_BINDING,
+		THERMAL_PRESETS,
+		presetDesign,
+		type LabelPreset
+	} from '$lib/labels/presets';
 
 	interface Props {
 		open: boolean;
@@ -22,10 +30,10 @@
 	const TILE_H = 80;
 
 	const defaultPreview = newDesign('preview-default');
-	const presets = THERMAL_PRESETS.map((p) => ({
-		preset: p,
-		design: presetDesign(`preview-${p.id}`, p, '')
-	}));
+	const tiles = (list: LabelPreset[]) =>
+		list.map((p) => ({ preset: p, design: presetDesign(`preview-${p.id}`, p, '') }));
+	const presets = tiles(THERMAL_PRESETS);
+	const locationPresets = tiles(LOCATION_PRESETS);
 
 	function fit(d: LabelDesign): number {
 		return Math.min(TILE_W / d.label.w, TILE_H / d.label.h);
@@ -49,6 +57,20 @@
 		if (open && e.key === 'Escape') onclose();
 	}}
 />
+
+{#snippet presetGrid(list: { preset: LabelPreset; design: LabelDesign }[], binding: LabelBinding)}
+	<div class="grid">
+		{#each list as { preset, design } (preset.id)}
+			<button class="tile" onclick={() => onpick(preset)}>
+				<div class="preview">
+					<LabelCanvas {design} {binding} pxPerMm={fit(design)} />
+				</div>
+				<span class="name">{preset.w} × {preset.h} mm</span>
+				{#if preset.note}<span class="note">{preset.note}</span>{/if}
+			</button>
+		{/each}
+	</div>
+{/snippet}
 
 {#if open}
 	<div class="overlay">
@@ -78,17 +100,11 @@
 
 				<div class="section">{m['labels.presetThermal']()}</div>
 				<p class="hint">{m['labels.presetThermalHint']()}</p>
-				<div class="grid">
-					{#each presets as { preset, design } (preset.id)}
-						<button class="tile" onclick={() => onpick(preset)}>
-							<div class="preview">
-								<LabelCanvas {design} binding={SAMPLE_BINDING} pxPerMm={fit(design)} />
-							</div>
-							<span class="name">{preset.w} × {preset.h} mm</span>
-							{#if preset.note}<span class="note">{preset.note}</span>{/if}
-						</button>
-					{/each}
-				</div>
+				{@render presetGrid(presets, SAMPLE_BINDING)}
+
+				<div class="section">{m['labels.presetLocation']()}</div>
+				<p class="hint">{m['labels.presetLocationHint']()}</p>
+				{@render presetGrid(locationPresets, SAMPLE_LOCATION_BINDING)}
 			</div>
 		</div>
 	</div>

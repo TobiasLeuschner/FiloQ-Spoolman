@@ -1,6 +1,6 @@
 import Konva from 'konva';
 import { labelKind, type LabelDesign, type PrintLayout } from './types';
-import type { LabelBinding } from './template';
+import { subjectId, type LabelBinding } from './template';
 import { elementToShape, qrLogoBox } from './render';
 import { getLogoImage } from './logo';
 import {
@@ -233,7 +233,7 @@ export async function exportLabels({ design, bindings, layout, baseUrl }: PrintJ
 	// Subject ids are unique (the selection is a Set), so these names never collide.
 	const files: ExportedFile[] = [];
 	for (const b of bindings) {
-		const name = `spoolman-${kind}-label-${kind === 'filament' ? b.filament?.id : b.spool?.id}`;
+		const name = `spoolman-${kind}-label-${subjectId(b, kind)}`;
 		const dataUrl = renderLabelDataUrl(design, b, baseUrl, logoImage, dpi);
 		const rendered: RenderedLabel = {
 			name,

@@ -74,13 +74,16 @@
 		}
 	}
 
+	function presetName(preset: LabelPreset): string {
+		const size = { w: preset.w, h: preset.h };
+		return preset.kind === 'location' ? m['labels.presetLocationName'](size) : m['labels.presetName'](size);
+	}
+
 	/** Create the design picked in the "New" dialog: a thermal preset, or the default. */
 	async function createDesign(preset: LabelPreset | null) {
 		pickerOpen = false;
 		await guarded('create', async () => {
-			const d = await labelDesigns.create(
-				preset ? { preset, name: m['labels.presetName']({ w: preset.w, h: preset.h }) } : undefined
-			);
+			const d = await labelDesigns.create(preset ? { preset, name: presetName(preset) } : undefined);
 			selectDesign(d.id);
 			tab = 'design';
 		});
@@ -172,6 +175,10 @@
 					<button
 						class:active={working.kind === 'filament'}
 						onclick={() => working && setDesignKind(working, 'filament')}>{m['labels.typeFilament']()}</button
+					>
+					<button
+						class:active={working.kind === 'location'}
+						onclick={() => working && setDesignKind(working, 'location')}>{m['labels.typeLocation']()}</button
 					>
 				</div>
 				<span class="type-hint">{m['labels.typeHint']()}</span>

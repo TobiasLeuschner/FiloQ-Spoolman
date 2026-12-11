@@ -5,7 +5,7 @@
 	import NumberInput from '../NumberInput.svelte';
 	import LabelCanvas from './LabelCanvas.svelte';
 	import { labelKind, type LabelKind, type LabelDesign } from '$lib/labels/types';
-	import type { LabelBinding } from '$lib/labels/template';
+	import { subjectId, type LabelBinding } from '$lib/labels/template';
 	import {
 		MAX_LABEL_OFFSET,
 		PAPER_NAMES,
@@ -21,6 +21,7 @@
 	import { spoolSource } from '$lib/api/spoolSource';
 	import { searchAll } from '$lib/api/search';
 	import { isAbortError } from '$lib/api/http';
+	import { getLocationIds, type LocationRef } from '$lib/api/locations';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
 	import type { Spool, Filament } from '$lib/types';
@@ -101,6 +102,8 @@
 	});
 
 	$effect(() => {
+		// Locations are one short list, loaded whole below.
+		if (kind === 'location') return;
 		const ctrl = new AbortController();
 		void loadPage(kind, dir, (pageNo - 1) * pageSize, pageSize, ctrl.signal);
 		return () => ctrl.abort();
@@ -173,6 +176,8 @@
 	// aborted on cleanup.
 	$effect(() => {
 		const searchKind = kind;
+		// Locations are filtered locally (see visibleLocations).
+		if (searchKind === 'location') return;
 		const q = (searchKind === 'filament' ? fSearch : search).trim();
 		if (!q) {
 			resultIds = null;
@@ -310,22 +315,70 @@
 		selectedF = new Set();
 	}
 
+	// --- Location selection (location labels) ------------------------------------
+	// Every location in use, with its stable id. Even a large workshop has a few
+	// dozen, so the list is loaded whole and searched locally.
+	let locations = $state<LocationRef[]>([]);
+	let locationsLoading = $state(false);
+	let locationsFailed = $state(false);
+	let selectedL = $state<Set<number>>(new Set());
+	let lSearch = $state('');
+
+	$effect(() => {
+		if (kind !== 'location') return;
+		const ctrl = new AbortController();
+		locationsLoading = true;
+		locationsFailed = false;
+		getLocationIds(ctrl.signal)
+			.then((list) => (locations = list))
+			.catch((e: unknown) => {
+				if (isAbortError(e, ctrl.signal)) return;
+				console.error('Failed to load locations for printing', e);
+				locationsFailed = true;
+			})
+			.finally(() => {
+				if (!ctrl.signal.aborted) locationsLoading = false;
+			});
+		return () => ctrl.abort();
+	});
+
+	const visibleLocations = $derived.by(() => {
+		const q = lSearch.trim().toLocaleLowerCase();
+		return q ? locations.filter((l) => l.name.toLocaleLowerCase().includes(q)) : locations;
+	});
+
+	function toggleL(id: number) {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient local; `selectedL` updates via reassignment below
+		const next = new Set(selectedL);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		selectedL = next;
+	}
+	function selectAllL() {
+		selectedL = new Set([...selectedL, ...visibleLocations.map((l) => l.id)]);
+	}
+	function clearAllL() {
+		selectedL = new Set();
+	}
+
 	// The active binding set drives the preview and the print/save actions; it
 	// switches source with the label kind.
 	const bindings = $derived<LabelBinding[]>(
-		kind === 'filament'
-			? [...selectedF]
-					.map((id) => inventory.filamentById(id))
-					.filter((f): f is Filament => !!f)
-					.map((f) => ({ filament: f, vendor: inventory.vendorById(f.vendorId) }))
-			: [...selected]
-					.map((id) => inventory.spoolById(id))
-					.filter((s): s is Spool => !!s)
-					.map(bindingFor)
+		kind === 'location'
+			? locations.filter((l) => selectedL.has(l.id)).map((location) => ({ location }))
+			: kind === 'filament'
+				? [...selectedF]
+						.map((id) => inventory.filamentById(id))
+						.filter((f): f is Filament => !!f)
+						.map((f) => ({ filament: f, vendor: inventory.vendorById(f.vendorId) }))
+				: [...selected]
+						.map((id) => inventory.spoolById(id))
+						.filter((s): s is Spool => !!s)
+						.map(bindingFor)
 	);
 
 	// Preview caption: the id of the first selected subject, labelled by kind.
-	const previewId = $derived(kind === 'filament' ? bindings[0]?.filament?.id : bindings[0]?.spool?.id);
+	const previewId = $derived(subjectId(bindings[0], kind));
 
 	const grid = $derived(sheetGrid(layout, design.label));
 
@@ -395,7 +448,36 @@
 
 <div class="print-panel">
 	<div class="col spools">
-		{#if kind === 'filament'}
+		{#if kind === 'location'}
+			<div class="col-head">
+				<span>{m['spool.fields.location']()}</span>
+				<div class="mini-actions">
+					<button onclick={selectAllL} disabled={locationsLoading}>{m['labels.selectAllShort']()}</button>
+					<button onclick={clearAllL}>{m['labels.selectNoneShort']()}</button>
+				</div>
+			</div>
+			<div class="search-row">
+				<input class="search" placeholder={m['labels.searchLocations']()} bind:value={lSearch} />
+			</div>
+			<div class="spool-list">
+				{#if locationsLoading}
+					<div class="muted">{m.loading()}…</div>
+				{:else if locationsFailed}
+					<div class="muted">{m['labels.locationsLoadFailed']()}</div>
+				{:else if visibleLocations.length === 0}
+					<div class="muted">{m['labels.noLocations']()}</div>
+				{:else}
+					{#each visibleLocations as l (l.id)}
+						<label class="spool-item">
+							<input type="checkbox" checked={selectedL.has(l.id)} onchange={() => toggleL(l.id)} />
+							<span class="lbl">{l.name}</span>
+							<span class="reg">L-{l.id}</span>
+						</label>
+					{/each}
+				{/if}
+			</div>
+			<div class="count">{m['labels.locationsSelected']({ count: selectedL.size })}</div>
+		{:else if kind === 'filament'}
 			<div class="col-head">
 				<span>{m['filament.filament']()}</span>
 				<div class="mini-actions">
@@ -455,7 +537,7 @@
 			</div>
 			<div class="count">{m['printing.spoolSelect.selectedTotal']({ count: selected.size })}</div>
 		{/if}
-		{#if !(kind === 'filament' ? resultFIds : resultIds) && total > pageSize}
+		{#if kind !== 'location' && !(kind === 'filament' ? resultFIds : resultIds) && total > pageSize}
 			<Pagination
 				page={pageNo}
 				{pageSize}
@@ -758,13 +840,19 @@
 				</div>
 			</div>
 			<div class="muted small">
-				{kind === 'filament'
-					? m['labels.showingFilament']({ id: previewId ?? '' })
-					: m['labels.showingSpool']({ id: previewId ?? '' })}
+				{kind === 'location'
+					? m['labels.showingLocation']({ name: bindings[0]?.location?.name ?? '' })
+					: kind === 'filament'
+						? m['labels.showingFilament']({ id: previewId ?? '' })
+						: m['labels.showingSpool']({ id: previewId ?? '' })}
 			</div>
 		{:else}
 			<div class="muted">
-				{kind === 'filament' ? m['labels.selectAtLeastOneFilament']() : m['labels.selectAtLeastOne']()}
+				{kind === 'location'
+					? m['labels.selectAtLeastOneLocation']()
+					: kind === 'filament'
+						? m['labels.selectAtLeastOneFilament']()
+						: m['labels.selectAtLeastOne']()}
 			</div>
 		{/if}
 		<div class="print-btn">

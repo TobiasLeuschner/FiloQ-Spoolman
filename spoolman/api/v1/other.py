@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, RootModel, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from spoolman.api.v1.models import Location, Message, extra_fields_request_description
+from spoolman.api.v1.models import Location, LocationRef, Message, extra_fields_request_description
 from spoolman.auth.dependencies import require_level
 from spoolman.auth.levels import Level
 from spoolman.database import filament, spool
@@ -154,6 +154,47 @@ async def find_locations(
         return await db_location.find_by_extra(db, extra_field_filters)
     except ValueError as e:
         return JSONResponse(status_code=400, content=Message(message=str(e)).model_dump())
+
+
+@router.get(
+    "/location-id",
+    name="Find location ids",
+    description=(
+        "Get every location in use, the locations of spools and those with extra field values, with its id. "
+        "A location is numbered the first time it is listed; renaming it keeps its id."
+    ),
+    dependencies=[Depends(require_level(Level.READ))],
+)
+async def find_location_ids(
+    *,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[LocationRef]:
+    names = await db_location.find_names(db)
+    ids = await db_location.ensure_ids(db, names)
+    return sorted(
+        (LocationRef(id=ids[name], name=name) for name in names if name in ids),
+        key=lambda ref: ref.name.casefold(),
+    )
+
+
+@router.get(
+    "/location-id/{location_id}",
+    name="Get location by id",
+    description="Get the current name of the location with this id, for example to open a scanned label.",
+    response_model=LocationRef,
+    responses={404: {"model": Message}},
+    dependencies=[Depends(require_level(Level.READ))],
+)
+async def get_location_by_id(
+    location_id: int,
+    *,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> LocationRef | JSONResponse:
+    name = await db_location.get_name(db, location_id)
+    if name is None:
+        message = f"No location has the id {location_id}."
+        return JSONResponse(status_code=404, content=Message(message=message).model_dump())
+    return LocationRef(id=location_id, name=name)
 
 
 @router.get(

@@ -13,7 +13,7 @@ export type ElementType = 'qr' | 'text' | 'swatch' | 'rect';
  * vendor) with no spool — spool-only fields are dropped and its QR links to the
  * filament instead of a spool. Defaults to `spool` when absent on older designs.
  */
-export type LabelKind = 'spool' | 'filament';
+export type LabelKind = 'spool' | 'filament' | 'location';
 
 /** Fields common to every element: an id and a top-left position in mm. */
 interface BaseElement {
@@ -212,6 +212,8 @@ export const DEFAULT_SPOOL_TEXT = '{{filament.material} · }#{spool.id}';
 /** Same line for a fresh filament label — a spool id makes no sense here, so it
  * ends in the filament id instead. */
 export const DEFAULT_FILAMENT_TEXT = '{{filament.material} · }#{filament.id}';
+/** A location label has no filament: its one default line is the location's name. */
+export const DEFAULT_LOCATION_TEXT = '{location.name}';
 
 /**
  * Spool/filament template pairs that count as "still the default", newest first.
@@ -220,15 +222,17 @@ export const DEFAULT_FILAMENT_TEXT = '{{filament.material} · }#{filament.id}';
  * retargeted when their kind is switched.
  */
 const DEFAULT_TEXT_PAIRS: Record<LabelKind, string>[] = [
-	{ spool: DEFAULT_SPOOL_TEXT, filament: DEFAULT_FILAMENT_TEXT },
+	{ spool: DEFAULT_SPOOL_TEXT, filament: DEFAULT_FILAMENT_TEXT, location: DEFAULT_LOCATION_TEXT },
 	{
 		spool: '**{filament.name}**\n{filament.material}\n#{spool.id}',
-		filament: '**{filament.name}**\n{filament.material}\n#{filament.id}'
+		filament: '**{filament.name}**\n{filament.material}\n#{filament.id}',
+		location: DEFAULT_LOCATION_TEXT
 	}
 ];
 
 /** The default text-block template for a given label kind. */
 export function defaultTextTemplate(kind: LabelKind): string {
+	if (kind === 'location') return DEFAULT_LOCATION_TEXT;
 	return kind === 'filament' ? DEFAULT_FILAMENT_TEXT : DEFAULT_SPOOL_TEXT;
 }
 

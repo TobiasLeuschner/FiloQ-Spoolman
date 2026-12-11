@@ -264,3 +264,15 @@ describe('page size', () => {
 		expect(await hrefFor(`${DEFAULT_VIEW},"size":-5}`, '')).toBeNull();
 	});
 });
+
+describe('locationHref', () => {
+	it('opens the spool list filtered to one location, whatever its name holds', async () => {
+		vi.resetModules();
+		stub(null);
+		const { locationHref, parseLibraryState } = await import('./params');
+		const href = locationHref('Shelf A: top / 50%');
+		const state = parseLibraryState(new URL(href, 'http://host').searchParams);
+		expect(state.view).toBe('spools');
+		expect(state.filters).toEqual([{ prop: 'location', value: 'Shelf A: top / 50%' }]);
+	});
+});
