@@ -3,8 +3,12 @@ import {
 	DEFAULT_LAYOUT,
 	DEFAULT_LOCATION_TEXT,
 	DEFAULT_SPOOL_TEXT,
+	labelKind,
+	newDesign,
+	setDesignKind,
 	type LabelDesign,
-	type LabelElement
+	type LabelElement,
+	type LabelKind
 } from './types';
 
 // Ready-made designs for common thermal label sizes. Thermal printers print one
@@ -256,3 +260,74 @@ export const SAMPLE_BINDING: LabelBinding = {
 
 /** A made-up location for previewing location presets in the picker. */
 export const SAMPLE_LOCATION_BINDING: LabelBinding = { location: { id: 7, name: 'Shelf A' } };
+
+// --- Switching a design between spool/filament and location labels ----------
+
+/** The elements without their ids, in a key order that doesn't depend on edits. */
+function shape(elements: LabelElement[]): string {
+	return JSON.stringify(
+		elements.map((el) => {
+			const rest: Record<string, unknown> = { ...el };
+			delete rest.id;
+			return Object.fromEntries(Object.entries(rest).sort(([a], [b]) => a.localeCompare(b)));
+		})
+	);
+}
+
+/** Generated elements for `kind`, as a design of this size and id would get them. */
+function generated(design: LabelDesign, base: LabelElement[], kind: LabelKind): LabelElement[] {
+	const d: LabelDesign = { ...design, kind: 'spool', elements: structuredClone(base) };
+	setDesignKind(d, kind);
+	return d.elements;
+}
+
+/** The spool layouts a design of this size could still be untouched from. */
+function spoolLayouts(design: LabelDesign): LabelElement[][] {
+	const { w, h } = design.label;
+	const layouts = [thermalElements(design.id, w, h)];
+	const fresh = newDesign(design.id);
+	if (fresh.label.w === w && fresh.label.h === h) layouts.push(fresh.elements);
+	return layouts;
+}
+
+/** Whether a design is a thermal print setup (label mode at the thermal density). */
+function isThermal(design: LabelDesign): boolean {
+	return design.layout.mode === 'label' && design.layout.dpi === THERMAL_DPI;
+}
+
+/**
+ * Switch a design's label kind. A spool and a location label have nothing in
+ * common but the QR, so a design that is still exactly as it was generated (the
+ * default design or a preset, at its current size) is laid out afresh for the
+ * new kind: a location label gets the QR and its name, and back again the spool
+ * layout returns. A design the user has changed keeps its elements; only its
+ * default text lines are retargeted (see setDesignKind).
+ */
+export function switchDesignKind(design: LabelDesign, kind: LabelKind): void {
+	const from = labelKind(design);
+	if (from === kind) return;
+	const toLocation = kind === 'location';
+	if (toLocation !== (from === 'location')) {
+		const current = shape(design.elements);
+		const { w, h } = design.label;
+		if (toLocation) {
+			const untouched = spoolLayouts(design).some((base) => shape(generated(design, base, from)) === current);
+			if (untouched) {
+				design.kind = kind;
+				design.elements = locationElements(design.id, w, h);
+				return;
+			}
+		} else if (shape(locationElements(design.id, w, h)) === current) {
+			const fresh = newDesign(design.id);
+			const sameAsDefault = fresh.label.w === w && fresh.label.h === h && !isThermal(design);
+			design.elements = generated(
+				design,
+				sameAsDefault ? fresh.elements : thermalElements(design.id, w, h),
+				kind
+			);
+			design.kind = kind;
+			return;
+		}
+	}
+	setDesignKind(design, kind);
+}

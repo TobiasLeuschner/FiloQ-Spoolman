@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { LOCATION_PRESETS, SAMPLE_LOCATION_BINDING, THERMAL_PRESETS, presetDesign } from './presets';
-import { DEFAULT_LOCATION_TEXT, DEFAULT_SPOOL_TEXT, setDesignKind, DEFAULT_FILAMENT_TEXT } from './types';
+import {
+	LOCATION_PRESETS,
+	SAMPLE_LOCATION_BINDING,
+	THERMAL_PRESETS,
+	locationElements,
+	presetDesign,
+	switchDesignKind
+} from './presets';
+import {
+	DEFAULT_LOCATION_TEXT,
+	DEFAULT_SPOOL_TEXT,
+	setDesignKind,
+	DEFAULT_FILAMENT_TEXT,
+	newDesign
+} from './types';
 
 describe('thermal presets', () => {
 	it('have unique ids', () => {
@@ -107,5 +120,55 @@ describe('location presets', () => {
 
 	it('previews with a sample location', () => {
 		expect(SAMPLE_LOCATION_BINDING.location?.name).toBeTruthy();
+	});
+});
+
+describe('switchDesignKind', () => {
+	const textOf = (d: ReturnType<typeof presetDesign>) =>
+		d.elements.filter((e) => e.type === 'text').map((e) => (e.type === 'text' ? e.template : ''));
+
+	it('lays an untouched thermal preset out as a location label, and back', () => {
+		const d = presetDesign(
+			't',
+			THERMAL_PRESETS.find((p) => p.id === 'thermal-50x30')!,
+			'n'
+		);
+		const spool = structuredClone(d.elements);
+
+		switchDesignKind(d, 'location');
+		expect(d.kind).toBe('location');
+		expect(d.elements).toEqual(locationElements('t', 50, 30));
+		expect(textOf(d).join()).not.toMatch(/filament|spool|vendor/);
+
+		switchDesignKind(d, 'spool');
+		expect(d.kind).toBe('spool');
+		expect(d.elements).toEqual(spool);
+	});
+
+	it('does the same for the default design and a filament label', () => {
+		const d = newDesign('x');
+		const spool = structuredClone(d.elements);
+		switchDesignKind(d, 'filament');
+		switchDesignKind(d, 'location');
+		expect(d.elements).toEqual(locationElements('x', 50, 25));
+		switchDesignKind(d, 'spool');
+		expect(d.elements).toEqual(spool);
+	});
+
+	it('recognises an untouched design after it was duplicated', () => {
+		const d = presetDesign('orig', THERMAL_PRESETS[4], 'n');
+		const copy = { ...structuredClone(d), id: 'copy' };
+		switchDesignKind(copy, 'location');
+		expect(copy.elements).toEqual(locationElements('copy', copy.label.w, copy.label.h));
+	});
+
+	it('keeps the elements of a design the user changed', () => {
+		const d = presetDesign('t', THERMAL_PRESETS[4], 'n');
+		d.elements[0] = { ...d.elements[0], x: d.elements[0].x + 1 };
+		const before = structuredClone(d.elements);
+		switchDesignKind(d, 'location');
+		expect(d.kind).toBe('location');
+		expect(d.elements.length).toBe(before.length);
+		expect(d.elements[0]).toEqual(before[0]);
 	});
 });

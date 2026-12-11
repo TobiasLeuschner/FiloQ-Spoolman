@@ -5,10 +5,10 @@
 	import LabelDesigner from '$components/labels/LabelDesigner.svelte';
 	import PrintLayoutPanel from '$components/labels/PrintLayoutPanel.svelte';
 	import NewDesignDialog from '$components/labels/NewDesignDialog.svelte';
-	import type { LabelPreset } from '$lib/labels/presets';
+	import { switchDesignKind, type LabelPreset } from '$lib/labels/presets';
 	import { labelDesigns } from '$lib/stores/labelDesigns.svelte';
 	import { toasts } from '$lib/stores/toasts.svelte';
-	import { setDesignKind, type LabelDesign } from '$lib/labels/types';
+	import type { LabelDesign } from '$lib/labels/types';
 	import * as m from '$lib/paraglide/messages';
 	import Plus from '@lucide/svelte/icons/plus';
 
@@ -170,15 +170,17 @@
 				<div class="seg">
 					<button
 						class:active={(working.kind ?? 'spool') === 'spool'}
-						onclick={() => working && setDesignKind(working, 'spool')}>{m['labels.typeSpool']()}</button
+						onclick={() => working && switchDesignKind(working, 'spool')}>{m['labels.typeSpool']()}</button
 					>
 					<button
 						class:active={working.kind === 'filament'}
-						onclick={() => working && setDesignKind(working, 'filament')}>{m['labels.typeFilament']()}</button
+						onclick={() => working && switchDesignKind(working, 'filament')}
+						>{m['labels.typeFilament']()}</button
 					>
 					<button
 						class:active={working.kind === 'location'}
-						onclick={() => working && setDesignKind(working, 'location')}>{m['labels.typeLocation']()}</button
+						onclick={() => working && switchDesignKind(working, 'location')}
+						>{m['labels.typeLocation']()}</button
 					>
 				</div>
 				<span class="type-hint">{m['labels.typeHint']()}</span>
