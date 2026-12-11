@@ -9,7 +9,7 @@ import { DEFAULT_LAYOUT, DEFAULT_SPOOL_TEXT, type LabelDesign, type LabelElement
 //
 // The layout is computed from the size rather than drawn per preset, so every
 // size gets the same structure scaled to fit: QR on the left, text on the right,
-// and on roomier labels a couple of extra lines (temperatures, weight, location).
+// and on roomier labels a couple of extra lines (diameter, temperatures).
 
 export interface LabelPreset {
 	/** Stable id, e.g. `thermal-50x30`. */
@@ -122,11 +122,11 @@ export function thermalElements(id: string, w: number, h: number): LabelElement[
 	// location would be out of date soon after printing. Each line is a conditional
 	// block, so a missing value prints nothing rather than "?".
 	const extras: [string, string][] = [];
-	if (h >= 28 && tw >= 20) extras.push(['spec', '{{filament.diameter} mm}{ · {filament.weight} g}']);
+	if (h >= 28 && tw >= 20) extras.push(['diameter', '{{filament.diameter} mm}']);
 	if (h >= 38 && tw >= 20) extras.unshift(['temps', '{{filament.nozzleTemp} °C}{ / {filament.bedTemp} °C}']);
-	// The longest extra ("1.75 mm · 1000 g") runs to about nine times its font
+	// The longest extra ("215 °C / 60 °C") runs to about eight times its font
 	// size, so a narrow column shrinks these lines rather than clipping them.
-	const extraSize = Math.min(base * 0.85, tw / 9);
+	const extraSize = Math.min(base * 0.85, tw / 8);
 	const step = base * 1.4;
 	extras.forEach(([key, template], i) => {
 		const y = meta - step * (extras.length - i);
