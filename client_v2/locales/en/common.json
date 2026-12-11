@@ -1010,5 +1010,11 @@
     "labels.rotate": "Rotation",
     "labels.offsetX": "Offset right",
     "labels.offsetY": "Offset down",
-    "labels.alignHint": "If the label comes out sideways, turn it by 90°. If it lands off-center, nudge it in mm; negative values move it left or up."
+    "labels.alignHint": "If the label comes out sideways, turn it by 90°. If it lands off-center, nudge it in mm; negative values move it left or up.",
+    "labels.newTitle": "New label",
+    "labels.presetDefault": "Default",
+    "labels.presetDefaultHint": "50 × 25 mm with colour swatch, for paper and colour printers",
+    "labels.presetThermal": "Thermal label printer",
+    "labels.presetThermalHint": "Black and white, no colour swatch, one label per page at 203 dpi. Pick the size of your labels; you can still change everything afterwards.",
+    "labels.presetName": "Thermal {{w}} × {{h}} mm"
 }

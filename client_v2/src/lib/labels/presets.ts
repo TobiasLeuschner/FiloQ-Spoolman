@@ -1,0 +1,144 @@
+import { DEFAULT_LAYOUT, DEFAULT_SPOOL_TEXT, type LabelDesign, type LabelElement } from './types';
+
+// Ready-made designs for common thermal label sizes. Thermal printers print one
+// colour, so these use pure black only: no filament-colour swatch (it would come
+// out as a grey dither) and no centre logo in the QR (same reason, and the code
+// scans more reliably without it). Each preset prints one label per page at
+// 203 dpi, the native density of most thermal label printers.
+//
+// The layout is computed from the size rather than drawn per preset, so every
+// size gets the same structure scaled to fit: QR on the left, text on the right,
+// and on roomier labels a couple of extra lines (temperatures, weight, location).
+
+export interface LabelPreset {
+	/** Stable id, e.g. `thermal-50x30`. */
+	id: string;
+	/** Label size in mm, as it reads (width × height). */
+	w: number;
+	h: number;
+	/** Where the size is commonly found, shown next to it in the picker. */
+	note?: string;
+}
+
+/** The sizes on offer, smallest first. */
+export const THERMAL_PRESETS: LabelPreset[] = [
+	{ id: 'thermal-25x25', w: 25, h: 25 },
+	{ id: 'thermal-30x20', w: 30, h: 20 },
+	{ id: 'thermal-40x20', w: 40, h: 20 },
+	{ id: 'thermal-40x30', w: 40, h: 30 },
+	{ id: 'thermal-50x25', w: 50, h: 25 },
+	{ id: 'thermal-50x30', w: 50, h: 30 },
+	{ id: 'thermal-57x32', w: 57, h: 32, note: '2.25 × 1.25″' },
+	{ id: 'thermal-62x29', w: 62, h: 29, note: 'Brother DK-11209' },
+	{ id: 'thermal-60x40', w: 60, h: 40 },
+	{ id: 'thermal-76x51', w: 76, h: 51, note: '3 × 2″' },
+	{ id: 'thermal-100x50', w: 100, h: 50 },
+	{ id: 'thermal-102x51', w: 102, h: 51, note: '4 × 2″' }
+];
+
+/** Native density of most thermal label printers. */
+const THERMAL_DPI = 203;
+const BLACK = '#000000';
+
+/** Round to 0.1 mm so the inspector shows tidy numbers. */
+const r = (v: number) => Math.round(v * 10) / 10;
+
+type TextOpts = { size: number; bold?: boolean; wrap?: boolean; align?: 'left' | 'center' | 'right' };
+
+function text(id: string, x: number, y: number, w: number, template: string, o: TextOpts): LabelElement {
+	return {
+		id,
+		type: 'text',
+		x: r(x),
+		y: r(y),
+		w: r(w),
+		fontSize: r(o.size),
+		bold: o.bold ?? false,
+		align: o.align ?? 'left',
+		color: BLACK,
+		wrap: o.wrap ?? false,
+		template
+	};
+}
+
+function qr(id: string, x: number, y: number, size: number): LabelElement {
+	return { id, type: 'qr', x: r(x), y: r(y), size: r(size), ec: 'H', encoding: 'scheme', logo: false };
+}
+
+/** Elements for a label of the given size; ids are prefixed with `id`. */
+export function thermalElements(id: string, w: number, h: number): LabelElement[] {
+	const pad = Math.max(1.2, Math.min(w, h) * 0.05);
+	const gap = pad;
+	// Text size follows the label height, within what a 203 dpi head prints legibly.
+	const base = Math.min(4, Math.max(2, h * 0.1));
+
+	// Small, squarish labels: no room for a text column, so the QR fills the top
+	// and one centred line sits underneath it.
+	if (w / h < 1.35 && w <= 30) {
+		const line = base * 1.1;
+		const size = Math.min(w - 2 * pad, h - 2 * pad - line - gap / 2);
+		return [
+			qr(`${id}-qr`, (w - size) / 2, pad, size),
+			text(`${id}-meta`, pad, h - pad - line, w - 2 * pad, DEFAULT_SPOOL_TEXT, {
+				size: base,
+				bold: true,
+				align: 'center'
+			})
+		];
+	}
+
+	// Everything else: QR on the left, as tall as the label allows but never more
+	// than half its width, and a text column beside it.
+	const size = Math.min(h - 2 * pad, w * 0.5);
+	const qrY = (h - size) / 2;
+	const tx = pad + size + gap;
+	const tw = w - tx - pad;
+	const meta = h - pad - base * 1.1;
+	const els: LabelElement[] = [qr(`${id}-qr`, pad, qrY, size)];
+
+	// Narrow column: just the name and the material · id line.
+	if (tw < 14) {
+		els.push(
+			text(`${id}-name`, tx, pad, tw, '{filament.name}', { size: base, bold: true, wrap: true }),
+			text(`${id}-meta`, tx, meta, tw, DEFAULT_SPOOL_TEXT, { size: base * 0.9 })
+		);
+		return els;
+	}
+
+	els.push(
+		text(`${id}-vendor`, tx, pad, tw, '{{vendor.name}}', { size: base * 0.85 }),
+		text(`${id}-name`, tx, pad + base * 1.3, tw, '{filament.name}', {
+			size: base * 1.25,
+			bold: true,
+			wrap: true
+		}),
+		text(`${id}-meta`, tx, meta, tw, DEFAULT_SPOOL_TEXT, { size: base })
+	);
+
+	// Roomy labels get the print settings and what is left on the spool. Each line
+	// is a conditional block, so a missing value prints nothing rather than "?".
+	if (h >= 38) {
+		const step = base * 1.4;
+		els.push(
+			text(`${id}-temps`, tx, meta - step, tw, '{{filament.nozzleTemp} °C}{ / {filament.bedTemp} °C}', {
+				size: base * 0.85
+			}),
+			text(`${id}-weight`, tx, meta - 2 * step, tw, '{{spool.remaining} g}{ · {spool.location}}', {
+				size: base * 0.85
+			})
+		);
+	}
+	return els;
+}
+
+/** A fresh design for a preset, ready to print on a thermal label printer. */
+export function presetDesign(id: string, preset: LabelPreset, name: string): LabelDesign {
+	return {
+		id,
+		name,
+		kind: 'spool',
+		label: { w: preset.w, h: preset.h },
+		layout: { ...structuredClone(DEFAULT_LAYOUT), mode: 'label', dpi: THERMAL_DPI },
+		elements: thermalElements(id, preset.w, preset.h)
+	};
+}

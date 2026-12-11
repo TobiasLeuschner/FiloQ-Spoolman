@@ -1,6 +1,7 @@
 import { getDesignsSetting, saveDesigns } from '$lib/api/labelDesigns';
 import { importV1Presets } from '$lib/labels/migrateV1';
 import { newDesign, type LabelDesign } from '$lib/labels/types';
+import { presetDesign, type LabelPreset } from '$lib/labels/presets';
 
 // Reactive, server-backed collection of label designs. Mirrors the pattern in
 // settings.svelte.ts: a singleton runes class loaded once, mutations persisted
@@ -45,9 +46,13 @@ class LabelDesigns {
 		await saveDesigns($state.snapshot(this.designs) as LabelDesign[]);
 	}
 
-	/** Create and persist a fresh design; returns it. */
-	async create(): Promise<LabelDesign> {
-		const design = newDesign(uid());
+	/**
+	 * Create and persist a fresh design; returns it. With a preset the design is
+	 * that thermal label size, named `name`; without one it is the default design.
+	 */
+	async create(preset?: { preset: LabelPreset; name: string }): Promise<LabelDesign> {
+		const id = uid();
+		const design = preset ? presetDesign(id, preset.preset, preset.name) : newDesign(id);
 		this.designs = [...this.designs, design];
 		await this.persist();
 		return design;

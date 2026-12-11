@@ -4,6 +4,8 @@
 	import Button from '$components/Button.svelte';
 	import LabelDesigner from '$components/labels/LabelDesigner.svelte';
 	import PrintLayoutPanel from '$components/labels/PrintLayoutPanel.svelte';
+	import NewDesignDialog from '$components/labels/NewDesignDialog.svelte';
+	import type { LabelPreset } from '$lib/labels/presets';
 	import { labelDesigns } from '$lib/stores/labelDesigns.svelte';
 	import { setDesignKind, type LabelDesign } from '$lib/labels/types';
 	import * as m from '$lib/paraglide/messages';
@@ -55,8 +57,14 @@
 
 	const dirty = $derived(working !== null && JSON.stringify(working) !== savedSnapshot);
 
-	async function newDesign() {
-		const d = await labelDesigns.create();
+	let pickerOpen = $state(false);
+
+	/** Create the design picked in the "New" dialog: a thermal preset, or the default. */
+	async function createDesign(preset: LabelPreset | null) {
+		pickerOpen = false;
+		const d = await labelDesigns.create(
+			preset ? { preset, name: m['labels.presetName']({ w: preset.w, h: preset.h }) } : undefined
+		);
 		selectDesign(d.id);
 		tab = 'design';
 	}
@@ -91,6 +99,8 @@
 	<title>{m['documentTitle.labels.list']()}</title>
 </svelte:head>
 
+<NewDesignDialog open={pickerOpen} onpick={createDesign} onclose={() => (pickerOpen = false)} />
+
 <div class="page scroll-y">
 	<div class="wrap">
 		<div class="title">{m['labels.designerTitle']()}</div>
@@ -117,7 +127,9 @@
 
 			<div class="spacer"></div>
 
-			<Button variant="outline" onclick={newDesign}><Plus size={15} /> {m['labels.new']()}</Button>
+			<Button variant="outline" onclick={() => (pickerOpen = true)}
+				><Plus size={15} /> {m['labels.new']()}</Button
+			>
 			{#if working}
 				<Button variant="outline" onclick={duplicate}>{m['labels.duplicate']()}</Button>
 				<Button variant="outline" onclick={remove}>{m['buttons.delete']()}</Button>
@@ -165,7 +177,7 @@
 		{:else}
 			<div class="blank">
 				<p>{m['labels.blank']()}</p>
-				<Button onclick={newDesign}><Plus size={15} /> {m['labels.createFirst']()}</Button>
+				<Button onclick={() => (pickerOpen = true)}><Plus size={15} /> {m['labels.createFirst']()}</Button>
 			</div>
 		{/if}
 	</div>

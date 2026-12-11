@@ -1017,5 +1017,11 @@
     "labels.rotate": "Drehung",
     "labels.offsetX": "Versatz nach rechts",
     "labels.offsetY": "Versatz nach unten",
-    "labels.alignHint": "Kommt das Etikett seitlich heraus, um 90° drehen. Sitzt es versetzt, in mm verschieben; negative Werte verschieben nach links bzw. oben."
+    "labels.alignHint": "Kommt das Etikett seitlich heraus, um 90° drehen. Sitzt es versetzt, in mm verschieben; negative Werte verschieben nach links bzw. oben.",
+    "labels.newTitle": "Neues Etikett",
+    "labels.presetDefault": "Standard",
+    "labels.presetDefaultHint": "50 × 25 mm mit Farbfeld, für Papier und Farbdrucker",
+    "labels.presetThermal": "Thermo-Etikettendrucker",
+    "labels.presetThermalHint": "Schwarz-weiß, ohne Farbfeld, ein Etikett pro Seite mit 203 dpi. Wähle die Größe deiner Etiketten; danach lässt sich alles weiter anpassen.",
+    "labels.presetName": "Thermo {{w}} × {{h}} mm"
 }
