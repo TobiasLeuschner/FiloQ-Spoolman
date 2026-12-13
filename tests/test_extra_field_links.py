@@ -166,6 +166,21 @@ async def test_client_that_sends_every_field_back(db: AsyncSession):
         await _write(db, spool_id, last_dried=SCALE)
 
 
+async def test_client_with_an_outdated_copy(db: AsyncSession):
+    """The app sends back every field. An old date among them must not beat the one just entered."""
+    await _link(db)
+    spool_id = await _spool(db, {"last_dried": '"2026-12-01T11:00:00.000Z"'})
+    outdated = await _extra(db, spool_id)
+    await _write(db, spool_id, last_dried='"2026-12-05T10:00:00.000Z"')
+    for sent in (
+        {**outdated, "filoq_last_dried": APP},
+        {"filoq_last_dried": APP, "last_dried": outdated["last_dried"]},
+    ):
+        result = await _write(db, spool_id, **sent)
+        assert (result["last_dried"], result["filoq_last_dried"]) == (APP_CANONICAL, APP)
+        await _write(db, spool_id, last_dried='"2026-12-05T10:00:00.000Z"')
+
+
 async def test_create_prefers_a_value_over_an_empty_default(db: AsyncSession):
     await _link(db)
     for extra in ({"last_dried": '""', "filoq_last_dried": APP}, {"filoq_last_dried": APP, "last_dried": '""'}):

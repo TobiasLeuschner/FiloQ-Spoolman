@@ -144,6 +144,15 @@ def _to_iso(value: str) -> str:
     return parsed.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def _instant(value: str | None) -> str:
+    """Get a sortable spelling of the date a value holds, empty if it holds none."""
+    data = _decode(value)
+    try:
+        return _to_iso(data) if isinstance(data, str) else ""
+    except (ValueError, OverflowError):
+        return ""
+
+
 def _convert(source: ExtraField, target: ExtraField, value: str | None) -> str | None:
     """Convert a value of one field to what the other stores, None being no value.
 
@@ -208,13 +217,15 @@ def _pick_sources(
         )
     ]
     # Several linked ones were edited at once: a value beats a mere yes or no, and any value beats
-    # none. Between equals the one the other follows counts.
+    # none. Then the one the other follows counts, and then the later date: a client that sends
+    # every field back from an outdated copy repeats an old date next to the one just entered.
     return sorted(
         sources,
         key=lambda key: (
             fields[key].field_type != ExtraFieldType.boolean,
             _decode(written[key]) is not None,
             len(_reachable(links, key)),
+            _instant(written[key]),
         ),
         reverse=True,
     )
