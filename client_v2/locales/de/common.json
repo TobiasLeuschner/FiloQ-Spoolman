@@ -693,6 +693,8 @@
     "settings.header": "Einstellungen",
     "settings.language.desc": "Benutzeroberflächensprache (nur für diesen Browser)",
     "settings.language.label": "Sprache",
+    "settings.library.autoArchive.desc": "Archiviert eine Spule, sobald sie durch Drucken, Wiegen oder eine Anpassung auf 0 g fällt. Bereits leere Spulen bleiben unverändert.",
+    "settings.library.autoArchive.label": "Leere Spulen automatisch archivieren",
     "settings.library.lowThreshold.desc": "Spulen mit diesem Gewicht oder weniger werden rot markiert (nur in diesem Browser)",
     "settings.library.lowThreshold.label": "Niedriger Lagerbestand Schwelle",
     "settings.library.tab": "Bibliotheksverhalten",

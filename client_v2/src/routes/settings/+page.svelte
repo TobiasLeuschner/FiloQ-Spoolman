@@ -176,6 +176,16 @@
 					/>
 					<span class="unit">g</span>
 				</SettingRow>
+				<SettingRow
+					title={m['settings.library.autoArchive.label']()}
+					desc={m['settings.library.autoArchive.desc']()}
+				>
+					<Toggle
+						checked={settings.autoArchiveEmpty}
+						onchange={(v) => trackSave(settings.setAutoArchiveEmpty(v))}
+						ariaLabel={m['settings.library.autoArchive.label']()}
+					/>
+				</SettingRow>
 			</Card>
 
 			<div class="sec-label">{m['settings.scanner.tab']()}</div>

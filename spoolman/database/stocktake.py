@@ -30,7 +30,6 @@ from spoolman.database import models
 from spoolman.database import setting as setting_db
 from spoolman.database import spool as spool_db
 from spoolman.exceptions import ItemCreateError, ItemNotFoundError, SpoolMeasureError
-from spoolman.settings import parse_setting
 
 logger = logging.getLogger(__name__)
 
@@ -74,19 +73,9 @@ def _user(username: str | None) -> str | None:
     return username[:USER_MAX] if username else None
 
 
-async def _setting(db: AsyncSession, key: str) -> object:
-    """Read a setting's value, falling back to its default when it has not been set."""
-    definition = parse_setting(key)
-    try:
-        value = (await setting_db.get(db, definition)).value
-    except ItemNotFoundError:
-        value = definition.default
-    return json.loads(value)
-
-
 async def default_weight_tolerance(db: AsyncSession) -> float:
     """Read the weight tolerance new stocktakes start with, in grams."""
-    value = await _setting(db, "stocktake_weight_tolerance")
+    value = await setting_db.get_value(db, "stocktake_weight_tolerance")
     return float(value) if isinstance(value, (int, float)) and value >= 0 else 20.0
 
 
@@ -485,12 +474,16 @@ async def _apply_weight(
     # measure() updates used_weight with a bulk UPDATE, which leaves the copy already in
     # this session expired, and the change event it sends would then try to lazy-load it
     # outside of a greenlet. Let it load the spool afresh.
+    was_archived = bool(spool.archived)
     db.expunge(spool)
     try:
-        await spool_db.measure(db, spool.id, item.measured_gross_weight)
+        measured = await spool_db.measure(db, spool.id, item.measured_gross_weight)
     except SpoolMeasureError:
         logger.warning("Stocktake %d: could not apply the weight of spool %d.", stocktake.id, spool.id)
         return ["weight_failed"]
+    # Weighed as empty, with auto_archive_empty_spools on.
+    if measured.archived and not was_archived:
+        return ["weight", "archived"]
     return ["weight"]
 
 
@@ -592,15 +585,15 @@ async def due(db: AsyncSession, now: datetime | None = None) -> list[LocationDue
     counts: dict[str, int] = {}
     for location, number in rows.tuples().all():
         counts[_loc(location)] = counts.get(_loc(location), 0) + number
-    configured = await _setting(db, "locations")
+    configured = await setting_db.get_value(db, "locations")
     if isinstance(configured, list):
         for name in configured:
             if isinstance(name, str):
                 counts.setdefault(name, 0)
 
-    default_interval = await _setting(db, "stocktake_interval_days")
+    default_interval = await setting_db.get_value(db, "stocktake_interval_days")
     default_interval = int(default_interval) if isinstance(default_interval, (int, float)) else 0
-    overrides = await _setting(db, "stocktake_location_intervals")
+    overrides = await setting_db.get_value(db, "stocktake_location_intervals")
     overrides = overrides if isinstance(overrides, dict) else {}
 
     finished = await find(db, STATUS_FINISHED)  # newest first

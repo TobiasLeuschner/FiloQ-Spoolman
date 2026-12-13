@@ -25,6 +25,7 @@ from spoolman.api.v1.models import (
 )
 from spoolman.database import filament, models
 from spoolman.database import location as db_location
+from spoolman.database import setting as db_setting
 from spoolman.database.extra_field_query import (
     ExtraFieldJoin,
     apply_extra_field_filters_and_sort,
@@ -50,6 +51,10 @@ from spoolman.tags import normalize_uid
 from spoolman.ws import websocket_manager
 
 logger = logging.getLogger(__name__)
+
+# A spool with less than this left is empty, in grams. Clients show weights to 0.1 g, so this
+# is what reads as "0 g"; comparing with exactly zero would miss spools on float rounding.
+EMPTY_WEIGHT = 0.05
 
 
 def utc_timezone_naive(dt: datetime) -> datetime:
@@ -1066,6 +1071,26 @@ async def _attach_filament_previews(
             group.filaments = by_vendor[group.key]
 
 
+def _remaining_weight(spool: models.Spool) -> float | None:
+    """Get the weight left on a spool, or None if its full weight is unknown. Can be negative."""
+    full_weight = spool.initial_weight if spool.initial_weight is not None else spool.filament.weight
+    return None if full_weight is None else full_weight - spool.used_weight
+
+
+async def _archive_if_emptied(db: AsyncSession, spool: models.Spool, previous_weight: float | None) -> None:
+    """Archive a spool that was just emptied, if auto_archive_empty_spools is on. Does not commit.
+
+    Only the step from something left to nothing left counts, so a spool that was empty
+    already is left alone: one that somebody unarchived must not disappear again. A spool
+    whose full weight is unknown or zero has no remaining weight to go by and never counts.
+    """
+    remaining = _remaining_weight(spool)
+    if spool.archived or remaining is None or previous_weight is None:
+        return
+    if remaining < EMPTY_WEIGHT <= previous_weight and await db_setting.get_value(db, "auto_archive_empty_spools"):
+        spool.archived = True
+
+
 async def update(
     *,
     db: AsyncSession,
@@ -1074,6 +1099,7 @@ async def update(
 ) -> models.Spool:
     """Update the fields of a spool object."""
     spool = await get_by_id(db, spool_id)
+    previous_weight = _remaining_weight(spool)
     for k, v in data.items():
         if k == "filament_id":
             spool.filament = await filament.get_by_id(db, v)
@@ -1096,6 +1122,11 @@ async def update(
             spool.extra.extend([models.SpoolField(key=k, value=v) for k, v in v.items() if v is not None])
         else:
             setattr(spool, k, v)
+    # Only a change to what was used can empty a spool. Its full weight is a correction, which
+    # the web client saves while it is being typed: the "1" of "1000" must not archive it. An
+    # explicit archived in the same request has the last word.
+    if "archived" not in data and ("used_weight" in data or "remaining_weight" in data):
+        await _archive_if_emptied(db, spool, previous_weight)
     await db.commit()
     await spool_changed(spool, EventType.UPDATED)
     return spool
@@ -1144,6 +1175,17 @@ async def use_weight_safe(db: AsyncSession, spool_id: int, weight: float) -> Non
     )
 
 
+async def _archive_if_used_up(db: AsyncSession, spool: models.Spool, weight: float) -> None:
+    """Archive a spool that consuming this weight, already subtracted, has emptied.
+
+    The weight before is worked out from the weight after rather than read beforehand: the
+    latter could miss a concurrent request's consumption (see use_weight_safe).
+    """
+    remaining = _remaining_weight(spool)
+    if remaining is not None:
+        await _archive_if_emptied(db, spool, remaining + weight)
+
+
 async def use_weight(db: AsyncSession, spool_id: int, weight: float) -> models.Spool:
     """Consume filament from a spool by weight.
 
@@ -1166,6 +1208,7 @@ async def use_weight(db: AsyncSession, spool_id: int, weight: float) -> models.S
     if spool.first_used is None:
         spool.first_used = datetime.utcnow().replace(microsecond=0)
     spool.last_used = datetime.utcnow().replace(microsecond=0)
+    await _archive_if_used_up(db, spool, weight)
 
     await db.commit()
     await spool_changed(spool, EventType.UPDATED)
@@ -1212,6 +1255,7 @@ async def use_length(db: AsyncSession, spool_id: int, length: float) -> models.S
     if spool.first_used is None:
         spool.first_used = datetime.utcnow().replace(microsecond=0)
     spool.last_used = datetime.utcnow().replace(microsecond=0)
+    await _archive_if_used_up(db, spool, weight)
 
     await db.commit()
     await spool_changed(spool, EventType.UPDATED)

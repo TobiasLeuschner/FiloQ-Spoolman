@@ -63,6 +63,9 @@ def parse_setting(key: str) -> SettingDefinition:
 
 register_setting("currency", SettingType.STRING, json.dumps("EUR"))
 register_setting("round_prices", SettingType.BOOLEAN, json.dumps(obj=False))
+# Archive a spool when consumption, a weighing or a weight correction takes it to 0 g. See
+# spoolman.database.spool._archive_if_emptied for what does and does not count.
+register_setting("auto_archive_empty_spools", SettingType.BOOLEAN, json.dumps(obj=False))
 register_setting("print_presets", SettingType.ARRAY, json.dumps([]))
 register_setting("label_designs", SettingType.ARRAY, json.dumps([]))
 

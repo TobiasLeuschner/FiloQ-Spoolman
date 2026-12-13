@@ -1,7 +1,8 @@
 import { getSettings, setSetting, parseSetting } from '$lib/api/settings';
 import { parseDecimal } from '$lib/utils/numeric';
 
-// Server-backed user settings (currency, round_prices, base_url) plus one
+// Server-backed user settings (currency, round_prices, base_url,
+// auto_archive_empty_spools) plus one
 // client-only preference (low-stock threshold, persisted to localStorage — the
 // backend has no such setting).
 
@@ -11,6 +12,7 @@ class Settings {
 	currency = $state('EUR');
 	roundPrices = $state(false);
 	baseUrl = $state('');
+	autoArchiveEmpty = $state(false);
 	lowThreshold = $state(150);
 	loaded = $state(false);
 
@@ -25,6 +27,7 @@ class Settings {
 			this.currency = parseSetting(s.currency, 'EUR');
 			this.roundPrices = parseSetting(s.round_prices, false);
 			this.baseUrl = parseSetting(s.base_url, '');
+			this.autoArchiveEmpty = parseSetting(s.auto_archive_empty_spools, false);
 		} catch (e) {
 			console.error('Failed to load settings', e);
 		} finally {
@@ -43,6 +46,10 @@ class Settings {
 	async setBaseUrl(v: string) {
 		this.baseUrl = v;
 		await setSetting('base_url', v);
+	}
+	async setAutoArchiveEmpty(v: boolean) {
+		this.autoArchiveEmpty = v;
+		await setSetting('auto_archive_empty_spools', v);
 	}
 	setLowThreshold(v: number) {
 		this.lowThreshold = v;

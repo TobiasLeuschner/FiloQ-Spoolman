@@ -1,5 +1,6 @@
 """Helper functions for interacting with vendor database objects."""
 
+import json
 from datetime import datetime
 
 from sqlalchemy import select
@@ -8,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from spoolman.api.v1.models import EventType, SettingEvent, SettingKV
 from spoolman.database import models
 from spoolman.exceptions import ItemNotFoundError
-from spoolman.settings import SettingDefinition
+from spoolman.settings import SettingDefinition, parse_setting
 from spoolman.ws import websocket_manager
 
 SETTING_MAX_LENGTH = 2**16 - 1
@@ -42,6 +43,16 @@ async def get(db: AsyncSession, definition: SettingDefinition) -> models.Setting
     if setting is None:
         raise ItemNotFoundError(f"Setting with key {definition.key} has not been set.")
     return setting
+
+
+async def get_value(db: AsyncSession, key: str) -> object:
+    """Read a setting's decoded value, falling back to its default when it has not been set."""
+    definition = parse_setting(key)
+    try:
+        value = (await get(db, definition)).value
+    except ItemNotFoundError:
+        value = definition.default
+    return json.loads(value)
 
 
 async def get_all(db: AsyncSession) -> list[models.Setting]:
