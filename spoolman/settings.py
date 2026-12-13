@@ -73,6 +73,9 @@ register_setting("extra_fields_vendor", SettingType.ARRAY, json.dumps([]))
 register_setting("extra_fields_filament", SettingType.ARRAY, json.dumps([]))
 register_setting("extra_fields_spool", SettingType.ARRAY, json.dumps([]))
 register_setting("extra_fields_location", SettingType.ARRAY, json.dumps([]))
+# Extra fields whose values are copied to each other: entity type to a list of links. See
+# spoolman.extra_field_links.
+register_setting("extra_field_links", SettingType.OBJECT, json.dumps({}))
 register_setting("base_url", SettingType.STRING, json.dumps(""))
 
 register_setting("locations", SettingType.ARRAY, json.dumps([]))

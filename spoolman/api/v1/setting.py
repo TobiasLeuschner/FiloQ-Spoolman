@@ -14,6 +14,7 @@ from spoolman.auth.levels import Level
 from spoolman.database import setting
 from spoolman.database.database import get_db_session
 from spoolman.exceptions import ItemNotFoundError
+from spoolman.extra_field_links import validate_links_setting
 from spoolman.extra_field_registry import invalidate_extra_field_cache, validate_extra_field_setting
 from spoolman.settings import SETTINGS, parse_setting
 from spoolman.ws import websocket_manager
@@ -207,6 +208,7 @@ async def update(
             # response depend on. Writing a malformed one through here used to be accepted and then
             # wedged GET /field/{entity} into a permanent 500, so validate the shape up front.
             validate_extra_field_setting(key, body)
+            await validate_links_setting(db, key, body)
         except ValueError as e:
             return JSONResponse(status_code=400, content=Message(message=str(e)).dict())
 

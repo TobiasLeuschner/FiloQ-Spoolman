@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.database import models
 from spoolman.database.extra_field_query import add_where_clause_extra_field
+from spoolman.extra_field_links import with_linked_fields
 from spoolman.extra_field_registry import EntityType, ExtraFieldType, get_extra_fields
 
 
@@ -26,6 +27,7 @@ async def update_extra(db: AsyncSession, name: str, extra: dict[str, str | None]
 
     Only the keys present are touched, and a null value removes the location's value.
     """
+    extra = await with_linked_fields(db, EntityType.location, extra, await get_extra(db, name))
     await db.execute(
         sqlalchemy.delete(models.LocationField).where(
             models.LocationField.location == name,

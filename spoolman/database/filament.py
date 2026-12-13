@@ -23,6 +23,7 @@ from spoolman.database.utils import (
     parse_nested_field,
 )
 from spoolman.exceptions import ItemDeleteError, ItemNotFoundError
+from spoolman.extra_field_links import with_linked_fields
 from spoolman.extra_field_registry import EntityType
 from spoolman.math import delta_e, hex_to_rgb, rgb_to_lab
 from spoolman.tags import normalize_uid
@@ -64,6 +65,7 @@ async def create(
         if spool_weight is None and vendor_item.empty_spool_weight is not None:
             spool_weight = vendor_item.empty_spool_weight
 
+    extra = await with_linked_fields(db, EntityType.filament, extra or {})
     filament = models.Filament(
         name=name,
         registered=datetime.utcnow().replace(microsecond=0),
@@ -82,7 +84,7 @@ async def create(
         multi_color_hexes=multi_color_hexes,
         multi_color_direction=multi_color_direction.value if multi_color_direction is not None else None,
         external_id=external_id,
-        extra=[models.FilamentField(key=k, value=v) for k, v in (extra or {}).items() if v is not None],
+        extra=[models.FilamentField(key=k, value=v) for k, v in extra.items() if v is not None],
         # Explicitly empty, for the reason spoolman.database.spool.create gives: a selectin
         # collection that was never populated is unloaded after the commit, and Filament.from_db
         # would then lazy-load it from async code and raise MissingGreenlet.
@@ -209,8 +211,10 @@ async def update(
             # the patch are touched, and a null value means the filament has no value for
             # that field, so its row is dropped and not re-added — that is how a value that
             # has been set gets cleared.
-            filament.extra = [f for f in filament.extra if f.key not in v]
-            filament.extra.extend([models.FilamentField(key=k, value=v) for k, v in v.items() if v is not None])
+            stored = {f.key: f.value for f in filament.extra}
+            values = await with_linked_fields(db, EntityType.filament, v, stored)
+            filament.extra = [f for f in filament.extra if f.key not in values]
+            filament.extra.extend([models.FilamentField(key=k, value=v) for k, v in values.items() if v is not None])
         elif k == "multi_color_direction":
             filament.multi_color_direction = v.value if v is not None else None
         else:

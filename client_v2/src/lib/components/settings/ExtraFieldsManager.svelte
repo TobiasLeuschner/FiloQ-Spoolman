@@ -9,6 +9,7 @@
 		type FieldParams
 	} from '$lib/api/fields';
 	import { fields } from '$lib/stores/fields.svelte';
+	import { settings } from '$lib/stores/settings.svelte';
 	import { numericInput, parseDecimal } from '$lib/utils/numeric';
 	import { tick } from 'svelte';
 	import * as m from '$lib/paraglide/messages';
@@ -250,6 +251,8 @@
 		if (!confirm(m['settings.extraFields.deleteConfirm']({ name: f.name, entity: entityLabel }))) return;
 		try {
 			await fields.remove(entity, f.key);
+			// The server took the field out of its link too.
+			await settings.load();
 		} catch (e) {
 			error = e instanceof Error ? e.message : m['settings.extraFields.errors.deleteFailed']();
 		}

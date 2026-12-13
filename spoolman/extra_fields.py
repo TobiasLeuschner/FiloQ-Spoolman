@@ -12,6 +12,7 @@ from spoolman.database import setting as db_setting
 from spoolman.database import spool as db_spool
 from spoolman.database import vendor as db_vendor
 from spoolman.exceptions import ItemNotFoundError
+from spoolman.extra_field_links import remove_field
 from spoolman.extra_field_registry import (
     EntityType,
     ExtraField,
@@ -61,6 +62,8 @@ async def delete_extra_field(db: AsyncSession, entity_type: EntityType, key: str
     extra_field_cache[entity_type] = extra_fields
 
     logger.info("Deleted extra field %r for entity type %r.", key, entity_type.name)
+
+    await remove_field(db, entity_type, key)
 
     if entity_type == EntityType.vendor:
         await db_vendor.clear_extra_field(db, key)
