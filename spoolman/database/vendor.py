@@ -18,6 +18,7 @@ from spoolman.database.utils import (
     parse_nested_field,
 )
 from spoolman.exceptions import ItemNotFoundError
+from spoolman.extra_field_links import with_linked_fields
 from spoolman.extra_field_registry import EntityType
 from spoolman.ws import websocket_manager
 
@@ -40,13 +41,14 @@ async def create(
     is batching this write into a larger transaction (see spoolman.database.tag) and will
     commit and notify once, itself, when everything has succeeded.
     """
+    extra = await with_linked_fields(db, EntityType.vendor, extra or {})
     vendor = models.Vendor(
         name=name,
         registered=datetime.utcnow().replace(microsecond=0),
         comment=comment,
         empty_spool_weight=empty_spool_weight,
         external_id=external_id,
-        extra=[models.VendorField(key=k, value=v) for k, v in (extra or {}).items() if v is not None],
+        extra=[models.VendorField(key=k, value=v) for k, v in extra.items() if v is not None],
     )
     db.add(vendor)
     if not commit:
@@ -134,8 +136,10 @@ async def update(
             # in the patch are touched, and a null value means the vendor has no value for
             # that field, so its row is dropped and not re-added — that is how a value that
             # has been set gets cleared.
-            vendor.extra = [f for f in vendor.extra if f.key not in v]
-            vendor.extra.extend([models.VendorField(key=k, value=v) for k, v in v.items() if v is not None])
+            stored = {f.key: f.value for f in vendor.extra}
+            values = await with_linked_fields(db, EntityType.vendor, v, stored)
+            vendor.extra = [f for f in vendor.extra if f.key not in values]
+            vendor.extra.extend([models.VendorField(key=k, value=v) for k, v in values.items() if v is not None])
         else:
             setattr(vendor, k, v)
     await db.commit()

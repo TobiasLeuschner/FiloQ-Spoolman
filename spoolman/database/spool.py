@@ -45,6 +45,7 @@ from spoolman.database.utils import (
     parse_nested_field,
 )
 from spoolman.exceptions import ItemCreateError, ItemNotFoundError, SpoolMeasureError
+from spoolman.extra_field_links import with_linked_fields
 from spoolman.extra_field_registry import EntityType, ExtraField, ExtraFieldType, get_extra_fields
 from spoolman.math import weight_from_length
 from spoolman.tags import normalize_uid
@@ -113,6 +114,7 @@ async def create(
     if last_used is not None:
         last_used = utc_timezone_naive(last_used)
 
+    extra = await with_linked_fields(db, EntityType.spool, extra or {})
     spool = models.Spool(
         filament=filament_item,
         registered=datetime.utcnow().replace(microsecond=0),
@@ -126,7 +128,7 @@ async def create(
         lot_nr=lot_nr,
         comment=comment,
         archived=archived,
-        extra=[models.SpoolField(key=k, value=v) for k, v in (extra or {}).items() if v is not None],
+        extra=[models.SpoolField(key=k, value=v) for k, v in extra.items() if v is not None],
         # Explicitly empty rather than left unset: a selectin collection that was never
         # populated is *unloaded* on the persistent object after the commit below, so
         # Spool.from_db would emit a lazy SELECT from async code and raise MissingGreenlet.
@@ -1118,8 +1120,10 @@ async def update(
             # in the patch are touched, and a null value means the spool has no value for
             # that field, so its row is dropped and not re-added — that is how a value that
             # has been set gets cleared.
-            spool.extra = [f for f in spool.extra if f.key not in v]
-            spool.extra.extend([models.SpoolField(key=k, value=v) for k, v in v.items() if v is not None])
+            stored = {f.key: f.value for f in spool.extra}
+            values = await with_linked_fields(db, EntityType.spool, v, stored)
+            spool.extra = [f for f in spool.extra if f.key not in values]
+            spool.extra.extend([models.SpoolField(key=k, value=v) for k, v in values.items() if v is not None])
         else:
             setattr(spool, k, v)
     # Only a change to what was used can empty a spool. Its full weight is a correction, which
@@ -1411,6 +1415,33 @@ async def rename_location(
     await db.commit()
 
 
+async def _set_fields_where(db: AsyncSession, key: str, value: str, new_values: dict[str, str | None]) -> None:
+    """Set extra fields of every spool whose extra field `key` has the given value. Does not commit."""
+    rows = await db.execute(
+        sqlalchemy.select(models.SpoolField.spool_id).where(
+            models.SpoolField.key == key,
+            extra_field_value_text(models.SpoolField.value) == value,
+        ),
+    )
+    spool_ids = list(rows.scalars().all())
+    # In chunks: databases limit the number of parameters of one statement.
+    for start in range(0, len(spool_ids), 500):
+        chunk = spool_ids[start : start + 500]
+        await db.execute(
+            sqlalchemy.delete(models.SpoolField).where(
+                models.SpoolField.spool_id.in_(chunk),
+                models.SpoolField.key.in_(list(new_values)),
+            ),
+        )
+        db.add_all(
+            models.SpoolField(spool_id=spool_id, key=k, value=v)
+            for spool_id in chunk
+            for k, v in new_values.items()
+            if v is not None
+        )
+        await db.flush()
+
+
 async def rename_field_value(
     *,
     db: AsyncSession,
@@ -1444,6 +1475,13 @@ async def rename_field_value(
         await db_location.rename(db, value, new_value)
     elif field.startswith(EXTRA_FIELD_PREFIX):
         field_key = _extra_field_key(await get_extra_fields(db, EntityType.spool), field)
+        encoded = json.dumps(new_value, ensure_ascii=False)
+        # The fields linked to this one follow. What they take over depends on the new value
+        # alone, so it is worked out once for all the spools.
+        linked = await with_linked_fields(db, EntityType.spool, {field_key: encoded})
+        del linked[field_key]
+        if linked:
+            await _set_fields_where(db, field_key, value, linked)
         # Match on the DB-decoded scalar, so which JSON encoding wrote the value doesn't matter;
         # store the new one the way the rest of the API does.
         stmt = (
@@ -1454,7 +1492,7 @@ async def rename_field_value(
                     extra_field_value_text(models.SpoolField.value) == value,
                 ),
             )
-            .values(value=json.dumps(new_value, ensure_ascii=False))
+            .values(value=encoded)
         )
     else:
         raise ValueError(

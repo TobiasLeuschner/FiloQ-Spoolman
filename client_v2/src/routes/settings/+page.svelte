@@ -3,6 +3,7 @@
 	import Card from '$components/Card.svelte';
 	import SettingRow from '$components/settings/SettingRow.svelte';
 	import ExtraFieldsManager from '$components/settings/ExtraFieldsManager.svelte';
+	import ExtraFieldLinks from '$components/settings/ExtraFieldLinks.svelte';
 	import ScannerSettings from '$components/settings/ScannerSettings.svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import { settings } from '$lib/stores/settings.svelte';
@@ -208,6 +209,13 @@
 				<p>{m['settings.extraFields.description.tableViews']()}</p>
 			</div>
 			<ExtraFieldsManager entity={fieldsEntity} onentity={gotoEntity} />
+
+			<div class="sec-label">{m['settings.fieldLinks.tab']()}</div>
+			<div class="subtitle sub2">
+				<p>{m['settings.fieldLinks.intro']()}</p>
+				<p>{m['settings.fieldLinks.types']()}</p>
+			</div>
+			<ExtraFieldLinks entity={fieldsEntity} />
 
 			<!-- Administrators only: a migration replaces settings and fills every table. -->
 			{#if !auth.enabled || auth.isAdmin}
