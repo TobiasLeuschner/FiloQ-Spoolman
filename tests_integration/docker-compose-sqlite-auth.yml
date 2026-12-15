@@ -14,6 +14,8 @@ services:
       - SPOOLMAN_LOGGING_LEVEL=INFO
       - TZ=Europe/Stockholm
       - SPOOLMAN_AUTH_ENABLED=TRUE
+      # Stands in for a Fluidd or Mainsail host; see test_websocket.py.
+      - SPOOLMAN_CORS_ORIGIN=http://fluidd.test
   tester:
     image: donkie/spoolman-tester:latest
     volumes:

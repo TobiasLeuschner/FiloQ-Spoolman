@@ -120,6 +120,11 @@ before you make the instance reachable for others.
   ```
   Moonraker writes this URL, key included, to its log, and anyone who can open Fluidd or Mainsail can read the
   config. Give Moonraker a key of its own, so you can revoke it without touching anything else.
+* **Fluidd and Mainsail live updates** come from a websocket the browser opens straight to Spoolman, from the
+  printer's address. Add that address to `SPOOLMAN_CORS_ORIGIN`, exactly as it appears in the browser's address bar,
+  e.g. `SPOOLMAN_CORS_ORIGIN=http://192.168.1.50`. They reuse the URL from `moonraker.conf`, key included, so nothing
+  else needs configuring: Spoolman asks a browser on a listed address for that key, and the browser sends it.
+  With sign-in off, the origin alone is enough.
 * **The [FiloQ app](https://www.filoq.de)** signs in with your username and password once, creates its own API
   key and keeps only that key. Choose *Spoolman account* as the authentication when you add the instance; the app
   also suggests it by itself when it finds sign-in switched on.

@@ -18,9 +18,10 @@ from typing import Final, ParamSpec, TypeVar
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
+from starlette.responses import Response
 from starlette.websockets import WebSocket
 
-from spoolman import env
+from spoolman import env, security
 from spoolman.auth import apikey, cookies
 from spoolman.auth.levels import Level, parse_level
 from spoolman.auth.principal import ANONYMOUS_READER, UNRESTRICTED, Principal, PrincipalKind
@@ -40,6 +41,9 @@ AUTH_LEVEL_ATTR: Final = "__spoolman_auth_level__"
 # stands in for, following the existing 4040 in spoolman/api/v1/setting.py.
 WS_UNAUTHENTICATED: Final = 4401
 WS_FORBIDDEN: Final = 4403
+
+# What a websocket handshake from a listed foreign origin is asked for; see ws_authenticated.
+BASIC_CHALLENGE: Final = 'Basic realm="Spoolman", charset="UTF-8"'
 
 # Where a resolved principal is cached, so several gates on one request cost one lookup.
 REQUEST_STATE_ATTR: Final = "spoolman_principal"
@@ -309,6 +313,26 @@ def require_admin() -> Callable[[Request], Awaitable[Principal]]:
     return gate
 
 
+def _presents_credentials(websocket: WebSocket) -> bool:
+    """Determine whether a handshake carries any credential, valid or not."""
+    return bool(apikey.presented_key(websocket) or websocket.cookies.get(cookies.SESSION_COOKIE))
+
+
+def _should_challenge(websocket: WebSocket) -> bool:
+    """Determine whether a refused handshake gets a basic challenge instead of a 4401.
+
+    Only a handshake with no credential at all, from a listed foreign origin, and only on a
+    server that can answer a handshake with an HTTP response. A handshake that presented a
+    credential and was still refused gets the 4401: asking again would only make the
+    browser repeat what was already wrong.
+    """
+    if "websocket.http.response" not in websocket.scope.get("extensions", {}):
+        return False
+    if _presents_credentials(websocket):
+        return False
+    return security.is_listed_foreign_origin(websocket)
+
+
 def ws_authenticated(level: Level) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
     """Gate a websocket handler.
 
@@ -322,6 +346,21 @@ def ws_authenticated(level: Level) -> Callable[[Callable[P, Awaitable[R]]], Call
 
     A socket that is accepted and immediately closed never joins the websocket manager,
     so it costs nothing.
+
+    One exception answers the handshake with an HTTP 401 and a basic challenge instead:
+    a handshake that carries no credential at all, from another site the operator listed
+    by name in ``SPOOLMAN_CORS_ORIGIN``. That is Fluidd or Mainsail opening a live-update
+    socket. They build its URL from Moonraker's ``[spoolman] server``, which already holds
+    the API key as ``http://moonraker:<key>@host``, but a browser keeps such credentials
+    back until the server asks for them, and the browser websocket API cannot set a header
+    of its own. The challenge is what makes the browser send the key it was given.
+
+    Why only there: a browser remembers credentials it sent after a challenge and offers
+    them again to that host. Challenging every origin would let any website a user visits
+    reuse what their Fluidd tab once sent. Limited to origins listed by name, the only
+    pages that can trigger the challenge are ones the operator vouched for, and the
+    wildcard, which names no one, never does. Spoolman's own web client is not affected:
+    it is same-origin, so it keeps receiving 4401.
 
     Decorated handlers must not call ``websocket.accept()`` themselves.
 
@@ -338,10 +377,20 @@ def ws_authenticated(level: Level) -> Callable[[Callable[P, Awaitable[R]]], Call
         async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R | None:
             websocket = kwargs["websocket"]
             assert isinstance(websocket, WebSocket)  # noqa: S101
+
+            principal = await resolve_principal(websocket) if env.is_auth_enabled() else None
+            if env.is_auth_enabled() and principal is None and _should_challenge(websocket):
+                await websocket.send_denial_response(
+                    Response(
+                        status_code=401,
+                        headers={"WWW-Authenticate": BASIC_CHALLENGE},
+                    ),
+                )
+                return None
+
             await websocket.accept()
 
             if env.is_auth_enabled():
-                principal = await resolve_principal(websocket)
                 if principal is None:
                     await websocket.close(code=WS_UNAUTHENTICATED, reason="Authentication required.")
                     return None
