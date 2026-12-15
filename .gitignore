@@ -209,3 +209,7 @@ devdata
 
 # playwright-cli debug artifacts
 .playwright-cli/
+
+# Local security audit reports
+SECURITY_AUDIT.md
+SECURITY_CHECKLIST.md

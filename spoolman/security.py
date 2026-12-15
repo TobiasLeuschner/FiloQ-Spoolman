@@ -204,6 +204,34 @@ def is_trusted_origin(origin: str | None, host: str, forwarded_host: str | None 
     return bool(authority) and authority in _own_hosts(host, forwarded_host)
 
 
+def is_listed_foreign_origin(connection: HTTPConnection) -> bool:
+    """Determine whether a request comes from another site that the operator listed by name.
+
+    That is an ``Origin`` that appears in ``SPOOLMAN_CORS_ORIGIN`` itself, and is not this
+    instance's own origin. The wildcard does not count, and neither does debug mode: both
+    trust every origin, so neither names one.
+
+    The websocket gate uses this to decide whom to ask for basic credentials; see
+    :func:`spoolman.auth.dependencies.ws_authenticated` for why the answer must stay this
+    narrow.
+
+    Args:
+        connection: The incoming HTTP request or websocket connection.
+
+    Returns:
+        bool: Whether the origin is a listed, foreign one.
+
+    """
+    origin = connection.headers.get("origin")
+    if origin is None or not origin.strip():
+        return False
+    normalized = env.normalize_origin(origin)
+    if normalized not in get_trusted_origins():
+        return False
+    own = _own_hosts(connection.headers.get("host", ""), connection.headers.get("x-forwarded-host"))
+    return _authority(normalized) not in own
+
+
 def is_trusted_request(connection: HTTPConnection) -> bool:
     """Determine whether a request or websocket handshake comes from a trusted origin.
 

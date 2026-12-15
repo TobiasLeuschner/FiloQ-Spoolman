@@ -13,12 +13,14 @@ merely checking that the connection failed.
 """
 
 import asyncio
+import base64
 import json
+import uuid
 
 import httpx
 import pytest
 from websockets.asyncio.client import connect
-from websockets.exceptions import ConnectionClosed
+from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from .conftest import (
     SESSION_COOKIE,
@@ -133,3 +135,34 @@ async def test_revoked_session_cannot_open_a_websocket(setup_response: httpx.Res
 async def test_garbage_cookie_cannot_open_a_websocket(setup_response: httpx.Response) -> None:  # noqa: ARG001
     """A made-up token is not a credential over websockets either."""
     assert await _close_code("/spool", cookie="not-a-real-token") == WS_UNAUTHENTICATED
+
+
+# Listed in SPOOLMAN_CORS_ORIGIN by docker-compose-sqlite-auth.yml.
+LISTED_ORIGIN = "http://fluidd.test"
+
+
+@pytest.mark.asyncio
+async def test_listed_foreign_origin_without_credentials_gets_a_basic_challenge(
+    setup_response: httpx.Response,  # noqa: ARG001
+) -> None:
+    """Fluidd's socket: the 401 is what makes the browser send the key from its ws://user:key@ URL."""
+    with pytest.raises(InvalidStatus) as exc:
+        async with connect(f"{WS_API_URL}/", origin=LISTED_ORIGIN):
+            pass
+    assert exc.value.response.status_code == 401
+    assert exc.value.response.headers["WWW-Authenticate"].startswith("Basic ")
+
+
+@pytest.mark.asyncio
+async def test_listed_foreign_origin_with_a_key_in_basic_stays_open(owner: httpx.Client) -> None:
+    """What the browser sends after the challenge gets a working subscription."""
+    created = owner.post("/auth/apikey", json={"name": f"fluidd-{uuid.uuid4().hex[:8]}", "level": "read"})
+    assert_code(created, 201)
+    basic = "Basic " + base64.b64encode(f"moonraker:{created.json()['key']}".encode()).decode()
+    async with connect(
+        f"{WS_API_URL}/",
+        origin=LISTED_ORIGIN,
+        additional_headers={"Authorization": basic},
+    ) as websocket:
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(websocket.recv(), timeout=2)
