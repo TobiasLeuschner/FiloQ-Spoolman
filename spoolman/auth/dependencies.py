@@ -9,6 +9,7 @@ what :mod:`spoolman.auth.coverage` reads to prove at import time that no route w
 ungated.
 """
 
+import contextvars
 import functools
 import json
 import logging
@@ -41,6 +42,36 @@ AUTH_LEVEL_ATTR: Final = "__spoolman_auth_level__"
 # stands in for, following the existing 4040 in spoolman/api/v1/setting.py.
 WS_UNAUTHENTICATED: Final = 4401
 WS_FORBIDDEN: Final = 4403
+
+# Set while a handshake is being answered with the basic challenge; see RefusedHandshakeLogFilter.
+_handshake_refused_on_purpose: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "handshake_refused_on_purpose",
+    default=False,
+)
+
+# What uvicorn logs when an ASGI app returns from a websocket scope without accepting it.
+UVICORN_UNFINISHED_HANDSHAKE: Final = "ASGI callable returned without completing handshake."
+
+
+class RefusedHandshakeLogFilter(logging.Filter):
+    """Drop uvicorn's error line for a handshake that was answered with the basic challenge.
+
+    uvicorn's websockets-sansio protocol only marks a handshake complete when it was
+    accepted. A handshake answered on purpose with an HTTP response through
+    ``send_denial_response`` stays "incomplete" to it, so it logs an ERROR once the
+    handler returns, although the 401 already reached the client and nothing else is
+    sent. Every Fluidd reload with sign-in on would leave such a line behind.
+
+    The line is dropped only for a handshake ws_authenticated refused this way, which it
+    marks in a context variable. uvicorn logs it from the task that ran the app, so the
+    mark is still visible. Every other occurrence still reaches the log: it means a
+    handler returned without answering, and that is a bug worth seeing.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        """Determine whether the record is logged."""
+        return not (record.getMessage() == UVICORN_UNFINISHED_HANDSHAKE and _handshake_refused_on_purpose.get())
+
 
 # What a websocket handshake from a listed foreign origin is asked for; see ws_authenticated.
 BASIC_CHALLENGE: Final = 'Basic realm="Spoolman", charset="UTF-8"'
@@ -380,6 +411,7 @@ def ws_authenticated(level: Level) -> Callable[[Callable[P, Awaitable[R]]], Call
 
             principal = await resolve_principal(websocket) if env.is_auth_enabled() else None
             if env.is_auth_enabled() and principal is None and _should_challenge(websocket):
+                _handshake_refused_on_purpose.set(True)
                 await websocket.send_denial_response(
                     Response(
                         status_code=401,

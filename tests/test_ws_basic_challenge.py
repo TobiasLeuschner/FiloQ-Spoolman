@@ -6,7 +6,9 @@ the server asks for them, so the gate has to answer such a handshake with a 401 
 keep answering every other unauthenticated handshake with the 4401 close it always did.
 """
 
+import asyncio
 import base64
+import logging
 
 import pytest
 from fastapi import FastAPI, WebSocket
@@ -118,3 +120,93 @@ def test_unlisted_foreign_origin_is_not_challenged(monkeypatch: pytest.MonkeyPat
 def test_auth_disabled_never_challenges(monkeypatch: pytest.MonkeyPatch, client: TestClient):
     monkeypatch.setattr(env, "is_auth_enabled", lambda: False)
     assert _close_code(client, origin=FLUIDD) is None
+
+
+def _uvicorn_record() -> logging.LogRecord:
+    """Build the line uvicorn logs when an app returns without completing the handshake."""
+    return logging.LogRecord(
+        "uvicorn.error",
+        logging.ERROR,
+        __file__,
+        0,
+        dependencies.UVICORN_UNFINISHED_HANDSHAKE,
+        None,
+        None,
+    )
+
+
+async def _run_handshake(**headers: str) -> list[dict]:
+    """Run a gated handler in this task, the way uvicorn runs the app for one connection.
+
+    Returns what the handler sent. Running it in the caller's task is what matters: uvicorn
+    logs the unfinished-handshake line from the task that ran the app, after it returned.
+    """
+    sent: list[dict] = []
+    scope = {
+        "type": "websocket",
+        "path": "/ws",
+        "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
+        "query_string": b"",
+        "server": ("testserver", 80),
+        "scheme": "ws",
+        "extensions": {"websocket.http.response": {}},
+    }
+
+    async def receive() -> dict:
+        return {"type": "websocket.connect"}
+
+    async def send(message: dict) -> None:
+        sent.append(message)
+
+    @dependencies.ws_authenticated(Level.READ)
+    async def handler(websocket: WebSocket) -> None:
+        await websocket.close()
+
+    await handler(websocket=WebSocket(scope, receive, send))
+    return sent
+
+
+def test_log_filter_drops_the_unfinished_handshake_line_after_a_challenge():
+    """A handshake answered with the challenge looks unfinished to uvicorn; that is not an error."""
+    log_filter = dependencies.RefusedHandshakeLogFilter()
+
+    async def scenario() -> bool:
+        sent = await _run_handshake(origin=FLUIDD)
+        assert sent[0]["type"] == "websocket.http.response.start"
+        assert sent[0]["status"] == 401
+        return log_filter.filter(_uvicorn_record())
+
+    assert asyncio.run(scenario()) is False
+
+
+def test_log_filter_keeps_the_line_for_any_other_handshake():
+    """A handler that returns without answering is a bug, and must stay visible."""
+    log_filter = dependencies.RefusedHandshakeLogFilter()
+
+    async def scenario() -> bool:
+        sent = await _run_handshake(origin="http://testserver")
+        assert sent[0]["type"] == "websocket.accept"
+        return log_filter.filter(_uvicorn_record())
+
+    assert asyncio.run(scenario()) is True
+    assert log_filter.filter(_uvicorn_record()) is True
+
+
+def test_log_filter_keeps_other_lines_after_a_challenge():
+    log_filter = dependencies.RefusedHandshakeLogFilter()
+
+    async def scenario() -> bool:
+        await _run_handshake(origin=FLUIDD)
+        other = _uvicorn_record()
+        other.msg = "Exception in ASGI application\n"
+        return log_filter.filter(other)
+
+    assert asyncio.run(scenario()) is True
+
+
+def test_log_filter_is_installed_on_uvicorns_logger():
+    from spoolman import main  # noqa: F401, PLC0415 -- importing main installs it
+
+    assert any(
+        isinstance(f, dependencies.RefusedHandshakeLogFilter) for f in logging.getLogger("uvicorn.error").filters
+    )

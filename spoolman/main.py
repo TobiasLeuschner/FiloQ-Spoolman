@@ -17,6 +17,7 @@ from scheduler.asyncio.scheduler import Scheduler
 from spoolman import env, externaldb, security, update_check
 from spoolman.api.v1.router import app as v1_app
 from spoolman.auth import apikey, audit, secret
+from spoolman.auth.dependencies import RefusedHandshakeLogFilter
 from spoolman.auth.levels import Level
 from spoolman.client import SinglePageApplication, render_config_js
 from spoolman.database import database
@@ -39,6 +40,8 @@ if logging.getLogger("uvicorn").handlers:
 logging.getLogger("uvicorn").addHandler(console_handler)
 
 logging.getLogger("uvicorn.error").setLevel(log_level)
+# A websocket handshake refused with a basic challenge is not an error; see the filter.
+logging.getLogger("uvicorn.error").addFilter(RefusedHandshakeLogFilter())
 
 access_handlers = logging.getLogger("uvicorn.access").handlers
 if access_handlers:
