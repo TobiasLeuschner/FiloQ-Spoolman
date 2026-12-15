@@ -29,6 +29,21 @@ def test_get_cors_origin_unset(monkeypatch: pytest.MonkeyPatch):
     assert env.is_cors_defined() is False
 
 
+@pytest.mark.parametrize("value", ["", "   "])
+def test_empty_cors_origin_counts_as_unset(monkeypatch: pytest.MonkeyPatch, value: str):
+    """Unraid passes a blank template field as an empty string; that is not a broken list."""
+    monkeypatch.setenv("SPOOLMAN_CORS_ORIGIN", value)
+    assert env.is_cors_defined() is False
+    assert not env.get_cors_origin()
+
+
+def test_cors_origin_without_any_origin_still_counts_as_set(monkeypatch: pytest.MonkeyPatch):
+    """A list that is only separators is a typo, which must keep its warning at startup."""
+    monkeypatch.setenv("SPOOLMAN_CORS_ORIGIN", ", ,")
+    assert env.is_cors_defined() is True
+    assert env.get_cors_origin() == []
+
+
 def test_get_cors_origin_single(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("SPOOLMAN_CORS_ORIGIN", "https://spoolman.local")
     assert env.get_cors_origin() == ["https://spoolman.local"]

@@ -214,15 +214,18 @@ def is_debug_mode() -> bool:
 def is_cors_defined() -> bool:
     """Get whether CORS is enabled from environment variables.
 
-    Returns False if no environment variable was set for CORS.
+    Returns False if no environment variable was set for CORS, or if it is empty.
     Returns True otherwise
+
+    An empty value counts as unset because container templates such as Unraid's pass a
+    field the user left blank as an empty string; that must not be treated as a broken list.
 
     Returns:
         bool: Whether CORS is enabled.
 
     """
-    cors = os.getenv("SPOOLMAN_CORS_ORIGIN", "FALSE").upper()
-    return cors not in {"FALSE", "0"}
+    cors = os.getenv("SPOOLMAN_CORS_ORIGIN", "").strip().upper()
+    return cors not in {"", "FALSE", "0"}
 
 
 def normalize_origin(origin: str) -> str:
