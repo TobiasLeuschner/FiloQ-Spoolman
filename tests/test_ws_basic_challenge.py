@@ -205,8 +205,6 @@ def test_log_filter_keeps_other_lines_after_a_challenge():
 
 
 def test_log_filter_is_installed_on_uvicorns_logger():
-    from spoolman import main  # noqa: F401, PLC0415 -- importing main installs it
-
     assert any(
         isinstance(f, dependencies.RefusedHandshakeLogFilter) for f in logging.getLogger("uvicorn.error").filters
     )

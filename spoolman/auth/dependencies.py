@@ -73,6 +73,11 @@ class RefusedHandshakeLogFilter(logging.Filter):
         return not (record.getMessage() == UVICORN_UNFINISHED_HANDSHAKE and _handshake_refused_on_purpose.get())
 
 
+# Installed here, next to the gate that sets the mark, so the two cannot drift apart: whatever
+# serves a gated websocket has imported this module.
+logging.getLogger("uvicorn.error").addFilter(RefusedHandshakeLogFilter())
+
+
 # What a websocket handshake from a listed foreign origin is asked for; see ws_authenticated.
 BASIC_CHALLENGE: Final = 'Basic realm="Spoolman", charset="UTF-8"'
 
