@@ -55,9 +55,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Drop the import journal. Imported data stays; only the ability to revert is lost."""
-    op.drop_index(op.f("ix_import_item_batch_id"), table_name="import_item")
-    op.drop_index(op.f("ix_import_item_id"), table_name="import_item")
+    # Dropping a table drops its indexes too, on every supported database. MySQL refuses to drop
+    # an index on its own while a foreign key needs it, so there is no op.drop_index here.
     op.drop_table("import_item")
-    for column in ("batch_key", "created", "id"):
-        op.drop_index(op.f(f"ix_import_batch_{column}"), table_name="import_batch")
     op.drop_table("import_batch")

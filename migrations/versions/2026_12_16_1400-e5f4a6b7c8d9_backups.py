@@ -56,7 +56,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Drop the backup history and configuration. Backup files on disk are kept."""
+    # Dropping a table drops its indexes too, on every supported database. MySQL refuses to drop
+    # an index on its own while a foreign key needs it, so there is no op.drop_index here.
     op.drop_table("backup_config")
-    op.drop_index(op.f("ix_backup_record_created"), table_name="backup_record")
-    op.drop_index(op.f("ix_backup_record_id"), table_name="backup_record")
     op.drop_table("backup_record")

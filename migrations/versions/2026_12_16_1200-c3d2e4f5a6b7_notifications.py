@@ -123,18 +123,11 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Drop the notification tables. Notifications, channels and their credentials are lost."""
+    # Dropping a table drops its indexes too, on every supported database. MySQL refuses to drop
+    # an index on its own while a foreign key needs it, so there is no op.drop_index here.
     op.drop_table("notification_preference")
-    op.drop_index("ix_notification_threshold_scope_key", table_name="notification_threshold")
-    op.drop_index(op.f("ix_notification_threshold_id"), table_name="notification_threshold")
     op.drop_table("notification_threshold")
-    for column in ("id", "notification_id", "channel_id", "status", "next_attempt"):
-        op.drop_index(op.f(f"ix_notification_delivery_{column}"), table_name="notification_delivery")
     op.drop_table("notification_delivery")
-    op.drop_index(op.f("ix_notification_channel_id"), table_name="notification_channel")
     op.drop_table("notification_channel")
-    op.drop_index(op.f("ix_notification_read_user_id"), table_name="notification_read")
-    op.drop_index(op.f("ix_notification_read_notification_id"), table_name="notification_read")
     op.drop_table("notification_read")
-    for column in ("id", "created", "event_type", "dedup_key", "active"):
-        op.drop_index(op.f(f"ix_notification_{column}"), table_name="notification")
     op.drop_table("notification")

@@ -42,7 +42,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Drop the idempotency record table."""
-    op.drop_index("ix_idempotency_record_scope_key", table_name="idempotency_record")
-    op.drop_index(op.f("ix_idempotency_record_created"), table_name="idempotency_record")
-    op.drop_index(op.f("ix_idempotency_record_id"), table_name="idempotency_record")
+    # Dropping a table drops its indexes too, on every supported database. MySQL refuses to drop
+    # an index on its own while a foreign key needs it, so there is no op.drop_index here.
     op.drop_table("idempotency_record")

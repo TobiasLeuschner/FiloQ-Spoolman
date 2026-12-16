@@ -91,8 +91,9 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Drop the spool history. The recorded history is lost."""
-    op.execute(sa.text("DELETE FROM setting WHERE key = 'spool_history_since'"))
-    op.drop_index("ix_spool_event_spool_id_date", table_name="spool_event")
-    for column in ("id", "date", "spool_id", "filament_id", "event_type", "category", "source", "printer", "batch_id"):
-        op.drop_index(op.f(f"ix_spool_event_{column}"), table_name="spool_event")
+    # Dropping a table drops its indexes too, on every supported database. MySQL refuses to drop
+    # an index on its own while a foreign key needs it, so there is no op.drop_index here.
+    # Through SQLAlchemy rather than raw SQL: "key" is a reserved word in MySQL and needs quoting.
+    setting = sa.table("setting", sa.column("key", sa.String))
+    op.execute(setting.delete().where(setting.c.key == "spool_history_since"))
     op.drop_table("spool_event")

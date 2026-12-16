@@ -110,3 +110,16 @@ def test_downgrade_removes_the_new_tables_and_keeps_data(db: tuple[dict[str, str
         assert conn.execute(sa.text("SELECT COUNT(*) FROM setting WHERE key = 'spool_history_since'")).scalar() == 0
 
     _alembic(env, "upgrade", "head")
+
+
+def test_downgrades_run_on_mysql_too():
+    """Two things SQLite accepts and MySQL refuses, checked without a MySQL server.
+
+    MySQL will not drop an index on its own while a foreign key needs it (error 1553); dropping
+    the table drops its indexes anyway. And ``key`` is a reserved word there, so raw SQL naming
+    the setting table's key column breaks.
+    """
+    for path in sorted((ROOT / "migrations" / "versions").glob("2026_12_16_*.py")):
+        downgrade = path.read_text().partition("def downgrade()")[2]
+        assert "op.drop_index(" not in downgrade, path.name
+        assert "WHERE key" not in downgrade, path.name
