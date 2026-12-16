@@ -113,3 +113,8 @@ register_setting("stocktake_location_intervals", SettingType.OBJECT, json.dumps(
 # changes were not recorded; clients use this to say from when on a spool's history is complete.
 # Read-only in practice: nothing in the server reads it back for a decision.
 register_setting("spool_history_since", SettingType.STRING, json.dumps(""))
+
+# A spool with less filament than this, in grams, is "nearly empty": counted as such by the
+# statistics and reported by the notifications. Individual spools, filaments and materials can
+# have their own threshold (notification_threshold table, spoolman.notifications.thresholds).
+register_setting("low_spool_threshold", SettingType.NUMBER, json.dumps(100))

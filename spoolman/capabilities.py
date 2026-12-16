@@ -37,6 +37,10 @@ FEATURES: Final[dict[str, int]] = {
     # Spool history: /spool/{id}/history, /history. Version 1 also has the spool ETag/If-Match.
     "spool_history": 1,
     "spool_etag": 1,
+    # Statistics: /stats/inventory, /stats/consumption (consumption and costs), /stats/stock,
+    # /stats/spool-values, /stats/export.
+    "statistics": 1,
+    "cost_statistics": 1,
     # Request conventions.
     "idempotency_keys": 1,
     "change_source_headers": 1,
