@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.database import models, spool_event
 from spoolman.database import setting as db_setting
+from spoolman.notifications import thresholds as spool_thresholds
 
 GRANULARITIES: Final = ("day", "week", "month", "year")
 GROUPS: Final = ("material", "vendor", "color", "printer", "location", "filament", "source")
@@ -242,6 +243,7 @@ async def inventory(db: AsyncSession, filters: Filters, *, include_archived: boo
     """Compute the inventory key figures."""
     cur = await currency(db)
     threshold = await low_threshold(db)
+    limits = await spool_thresholds.load(db)
     spools = [
         s
         for s in await spool_rows(db)
@@ -279,7 +281,12 @@ async def inventory(db: AsyncSession, filters: Filters, *, include_archived: boo
         "purchase_cost": purchase,
         "average_price_per_kg": {cur: priced_amount / priced_weight * 1000} if priced_weight else {},
         "nearly_empty_spools": sum(
-            1 for s in active if s.remaining is not None and EMPTY_WEIGHT <= s.remaining < threshold
+            1
+            for s in active
+            if s.remaining is not None
+            and EMPTY_WEIGHT
+            <= s.remaining
+            < limits.for_spool(s.id, s.filament.id if s.filament else None, s.filament.material if s.filament else None)
         ),
         "empty_spools": sum(1 for s in spools if s.remaining is not None and s.remaining < EMPTY_WEIGHT),
         "unused_spools": sum(1 for s in active if s.used_weight <= 0 and s.first_used is None),

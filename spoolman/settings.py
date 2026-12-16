@@ -118,3 +118,18 @@ register_setting("spool_history_since", SettingType.STRING, json.dumps(""))
 # statistics and reported by the notifications. Individual spools, filaments and materials can
 # have their own threshold (notification_threshold table, spoolman.notifications.thresholds).
 register_setting("low_spool_threshold", SettingType.NUMBER, json.dumps(100))
+
+# Notifications (spoolman.notifications). No credentials here: channels and their secrets live in
+# the notification_channel table, encrypted. notification_events maps an event type to false to
+# switch it off; absent means on. drying_intervals maps a material to weeks between dryings, the
+# same rule the FiloQ app uses; empty means the app's defaults. weight_deviation_tolerance is how
+# far, in grams, a scale reading may be above the expected weight before it is reported.
+register_setting("notification_language", SettingType.STRING, json.dumps("en"))
+register_setting("notification_events", SettingType.OBJECT, json.dumps({}))
+register_setting("notification_time_zone", SettingType.STRING, json.dumps("UTC"))
+register_setting("notification_retention_days", SettingType.NUMBER, json.dumps(90))
+register_setting("drying_intervals", SettingType.OBJECT, json.dumps({}))
+register_setting("weight_deviation_tolerance", SettingType.NUMBER, json.dumps(20))
+# Set by the server after its first evaluation, which records the conditions that already hold
+# without sending them to any channel.
+register_setting("notifications_baseline_done", SettingType.BOOLEAN, json.dumps(obj=False))

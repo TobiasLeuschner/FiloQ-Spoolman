@@ -41,6 +41,10 @@ FEATURES: Final[dict[str, int]] = {
     # /stats/spool-values, /stats/export.
     "statistics": 1,
     "cost_statistics": 1,
+    # Notification center: /notification (list, read status, websocket), /notification/summary,
+    # /notification/preferences, /notification/thresholds; channels for administrators.
+    "notifications": 1,
+    "notification_channels": 1,
     # Request conventions.
     "idempotency_keys": 1,
     "change_source_headers": 1,

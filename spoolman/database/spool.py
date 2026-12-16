@@ -48,6 +48,7 @@ from spoolman.exceptions import ItemCreateError, ItemNotFoundError, SpoolMeasure
 from spoolman.extra_field_links import with_linked_fields
 from spoolman.extra_field_registry import EntityType, ExtraField, ExtraFieldType, get_extra_fields
 from spoolman.math import weight_from_length
+from spoolman.notifications.trigger import request_evaluation
 from spoolman.tags import normalize_uid
 from spoolman.ws import websocket_manager
 
@@ -1365,6 +1366,8 @@ async def measure(db: AsyncSession, spool_id: int, weight: float) -> models.Spoo
     # Calculate the current net weight
     current_use = initial_gross_weight - spool_info[1]
 
+    await _check_reading(db, spool_id, measured=weight, expected=current_use, tare=spool_weight)
+
     # Calculate the weight used since last measure
     weight_to_use = current_use - weight
 
@@ -1373,6 +1376,28 @@ async def measure(db: AsyncSession, spool_id: int, weight: float) -> models.Spoo
         weight_to_use = current_use - spool_weight
 
     return await use_weight(db, spool_id, weight_to_use, measured_gross=weight)
+
+
+async def _check_reading(db: AsyncSession, spool_id: int, *, measured: float, expected: float, tare: float) -> None:
+    """Report a scale reading that cannot be right, in this transaction.
+
+    More than the tolerance above the expected gross weight (filament does not grow back), or
+    below what the empty spool weighs. The reading is still applied, as before; the report is
+    only a hint that the scale, the tare or the spool on it may be wrong.
+    """
+    from spoolman.notifications import engine  # noqa: PLC0415 - the engine imports this module's peers
+
+    tolerance = await db_setting.get_value(db, "weight_deviation_tolerance")
+    tolerance = float(tolerance) if isinstance(tolerance, (int, float)) else 20.0
+    if measured - expected > tolerance:
+        reason, params = "heavier", {"measured": round(measured, 1), "expected": round(expected, 1)}
+        params["difference"] = round(measured - expected, 1)
+    elif tare and measured < tare - tolerance:
+        reason, params = "below_tare", {"measured": round(measured, 1), "tare": round(tare, 1)}
+    else:
+        return
+    spool = await get_by_id(db, spool_id)
+    await engine.note_weight_reading(db, spool, detail_key=reason, params=params)
 
 
 async def find_locations(
@@ -1397,6 +1422,7 @@ async def find_lot_numbers(
 
 async def spool_changed(spool: models.Spool, typ: EventType) -> None:
     """Notify websocket clients that a spool has changed."""
+    request_evaluation()
     try:
         await websocket_manager.send(
             ("spool", str(spool.id)),

@@ -16,7 +16,16 @@ import sqlalchemy as sa
 ROOT = Path(__file__).parent.parent
 # The last revision before the FiloQ ecosystem extensions.
 BEFORE = "9c2e5f7a1b38"
-NEW_TABLES = ("idempotency_record", "spool_event")
+NEW_TABLES = (
+    "idempotency_record",
+    "spool_event",
+    "notification",
+    "notification_read",
+    "notification_channel",
+    "notification_delivery",
+    "notification_threshold",
+    "notification_preference",
+)
 
 
 @pytest.fixture

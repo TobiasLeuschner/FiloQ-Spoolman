@@ -500,3 +500,113 @@ class SpoolEvent(Base):
     batch_id: Mapped[str | None] = mapped_column(String(32), index=True)
     request_id: Mapped[str | None] = mapped_column(String(64))
     merged_count: Mapped[int] = mapped_column(default=1)
+
+
+# Notifications. See spoolman.notifications.
+
+
+class Notification(Base):
+    """Something worth telling the user: a condition (a spool running low) or an event (a backup).
+
+    Conditions carry a `dedup_key` and stay `active` while they hold, so the same condition is
+    reported once and again only after it cleared in between. Events are not active.
+    `title` and `message` are rendered in the notification language at creation, for clients
+    that do not localise; `event_type` and `data` let clients render their own text.
+    """
+
+    __tablename__ = "notification"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    created: Mapped[datetime] = mapped_column(index=True)
+    event_type: Mapped[str] = mapped_column(String(48), index=True)
+    severity: Mapped[str] = mapped_column(String(16), comment="info, warning or error.")
+    title: Mapped[str] = mapped_column(String(256))
+    message: Mapped[str] = mapped_column(Text())
+    dedup_key: Mapped[str] = mapped_column(String(256), index=True)
+    active: Mapped[bool] = mapped_column(index=True, comment="Whether the condition still holds.")
+    resolved: Mapped[datetime | None] = mapped_column()
+    entity_type: Mapped[str | None] = mapped_column(String(16))
+    entity_id: Mapped[int | None] = mapped_column()
+    data: Mapped[str | None] = mapped_column(Text(), comment="JSON object with the message parameters.")
+
+
+class NotificationRead(Base):
+    """That a user has read a notification. User 0 is everyone, when sign-in is switched off."""
+
+    __tablename__ = "notification_read"
+
+    notification_id: Mapped[int] = mapped_column(
+        ForeignKey("notification.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+    user_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    read_at: Mapped[datetime] = mapped_column()
+
+
+class NotificationChannel(Base):
+    """Where notifications are sent besides the web client: a webhook, ntfy, email, ...
+
+    `config` holds what may be shown (a server URL, a topic, a chat id); `secret` holds
+    credentials encrypted with spoolman.secretbox and is never returned by the API.
+    """
+
+    __tablename__ = "notification_channel"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(64))
+    provider: Mapped[str] = mapped_column(String(32))
+    enabled: Mapped[bool] = mapped_column()
+    config: Mapped[str] = mapped_column(Text(), comment="JSON object, no secrets.")
+    secret: Mapped[str | None] = mapped_column(Text(), comment="Encrypted JSON object.")
+    events: Mapped[str | None] = mapped_column(Text(), comment="JSON array of event types. Null for all.")
+    min_severity: Mapped[str] = mapped_column(String(16))
+    mode: Mapped[str] = mapped_column(String(16), comment="instant or digest.")
+    digest_hour: Mapped[int] = mapped_column(comment="Local hour the daily digest is sent at.")
+    last_digest: Mapped[datetime | None] = mapped_column()
+    created: Mapped[datetime] = mapped_column()
+    last_success: Mapped[datetime | None] = mapped_column()
+    last_error: Mapped[str | None] = mapped_column(String(512))
+    last_error_at: Mapped[datetime | None] = mapped_column()
+
+
+class NotificationDelivery(Base):
+    """One notification sent, or to be sent, to one channel, with its attempts."""
+
+    __tablename__ = "notification_delivery"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    notification_id: Mapped[int] = mapped_column(ForeignKey("notification.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("notification_channel.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(16), index=True, comment="pending, digest, sent, failed or skipped.")
+    attempts: Mapped[int] = mapped_column()
+    next_attempt: Mapped[datetime | None] = mapped_column(index=True)
+    last_error: Mapped[str | None] = mapped_column(String(512))
+    created: Mapped[datetime] = mapped_column()
+    sent: Mapped[datetime | None] = mapped_column()
+
+
+class NotificationThreshold(Base):
+    """A "nearly empty" threshold for one spool, one filament or one material.
+
+    A spool's threshold is its own, else its filament's, else its material's, else the
+    `low_spool_threshold` setting. Materials are matched case-insensitively and stored lowercase.
+    """
+
+    __tablename__ = "notification_threshold"
+    __table_args__ = (Index("ix_notification_threshold_scope_key", "scope", "scope_key", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    scope: Mapped[str] = mapped_column(String(16), comment="spool, filament or material.")
+    scope_key: Mapped[str] = mapped_column(String(64))
+    low_weight: Mapped[float] = mapped_column(comment="Grams.")
+
+
+class NotificationPreference(Base):
+    """A user's own notification settings. User 0 is everyone, when sign-in is switched off."""
+
+    __tablename__ = "notification_preference"
+
+    user_id: Mapped[int] = mapped_column(primary_key=True)
+    muted_events: Mapped[str] = mapped_column(Text(), comment="JSON array of event types the user does not see.")
+    updated: Mapped[datetime] = mapped_column()

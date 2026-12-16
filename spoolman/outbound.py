@@ -65,6 +65,13 @@ def validate_url(url: str) -> str:
         raise OutboundURLError("Do not put credentials into the URL; use the credential fields instead.")
     if len(url) > MAX_URL_LENGTH:
         raise OutboundURLError("The URL is too long.")
+    # A literal address can be judged now, so the mistake shows when the URL is entered.
+    try:
+        literal = ipaddress.ip_address(parts.hostname)
+    except ValueError:
+        literal = None
+    if literal is not None and not _address_allowed(str(literal)):
+        raise OutboundURLError(f"The address {parts.hostname} is not allowed.")
     return url
 
 
@@ -81,7 +88,13 @@ def _address_allowed(address: str) -> bool:
 
 async def check_host(url: str) -> None:
     """Resolve the URL's host and refuse addresses that must not be contacted."""
-    host = urlsplit(url).hostname or ""
+    await check_hostname(urlsplit(url).hostname or "")
+
+
+async def check_hostname(host: str) -> None:
+    """Resolve a host name and refuse addresses that must not be contacted (also for SMTP)."""
+    if not host:
+        raise OutboundURLError("A host is required.")
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
     except socket.gaierror as exc:

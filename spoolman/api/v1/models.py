@@ -1394,3 +1394,170 @@ class SpoolHistoryCreate(BaseModel):
 
 class SpoolHistoryCommentUpdate(BaseModel):
     comment: str | None = Field(None, max_length=1024, description="The new comment. Null removes it.")
+
+
+class NotificationDeliveryOut(BaseModel):
+    id: int
+    channel_id: int
+    channel_name: str | None = None
+    status: str = Field(description="pending, digest (waiting for the daily digest), sent, failed or skipped.")
+    attempts: int
+    next_attempt: SpoolmanDateTime | None = None
+    last_error: str | None = Field(None, description="The last error, with credentials removed.")
+    created: SpoolmanDateTime
+    sent: SpoolmanDateTime | None = None
+
+
+class NotificationOut(BaseModel):
+    id: int
+    created: SpoolmanDateTime
+    event_type: str = Field(
+        description=(
+            "low_stock, spool_low, spool_empty, stocktake_due, drying_due, weight_deviation, update_available, "
+            "backup_succeeded, backup_failed or integration_failed."
+        ),
+    )
+    severity: str = Field(description="info, warning or error.")
+    title: str = Field(description="Rendered in the notification_language setting.")
+    message: str
+    active: bool = Field(description="For conditions: whether it still holds.")
+    resolved: SpoolmanDateTime | None = None
+    entity_type: str | None = Field(None, description="spool, filament or location.")
+    entity_id: int | None = None
+    data: dict[str, Any] = Field(description="Message parameters, for clients that render their own text.")
+    read: bool = Field(description="Whether the calling user has read it.")
+    deliveries: list[NotificationDeliveryOut] | None = Field(
+        None,
+        description="Delivery status per channel. Only for administrators, and only when asked for.",
+    )
+
+    @staticmethod
+    def from_db(item: "Any", *, read: bool) -> "NotificationOut":  # noqa: ANN401
+        """Create a new Pydantic object from a database object."""
+        try:
+            data = json.loads(item.data) if item.data else {}
+        except ValueError:
+            data = {}
+        return NotificationOut(
+            id=item.id,
+            created=item.created,
+            event_type=item.event_type,
+            severity=item.severity,
+            title=item.title,
+            message=item.message,
+            active=item.active,
+            resolved=item.resolved,
+            entity_type=item.entity_type,
+            entity_id=item.entity_id,
+            data=data if isinstance(data, dict) else {},
+            read=read,
+        )
+
+
+class NotificationEvent(Event):
+    """Event."""
+
+    resource: Literal["notification"] = Field(description="Resource type.")
+    payload: NotificationOut = Field(description="The new notification.")
+
+
+class NotificationSummary(BaseModel):
+    unread: int = Field(description="Unread notifications of the calling user, muted events excluded.")
+    active: int = Field(description="Conditions that hold now.")
+    unread_by_severity: dict[str, int]
+
+
+class NotificationProviderField(BaseModel):
+    key: str
+    kind: str = Field(description="text, url, number, select, list, password or boolean.")
+    required: bool
+    secret: bool = Field(description="Stored encrypted and never returned.")
+    default: Any = None
+    options: list[str] = Field(default_factory=list)
+
+
+class NotificationProviderOut(BaseModel):
+    name: str
+    fields: list[NotificationProviderField]
+
+
+class NotificationEventInfo(BaseModel):
+    name: str
+    severity: str
+    condition: bool = Field(description="True for conditions, reported once until they clear.")
+    enabled: bool = Field(description="Whether the event is switched on for this server.")
+
+
+class NotificationChannelOut(BaseModel):
+    id: int
+    name: str
+    provider: str
+    enabled: bool
+    config: dict[str, Any] = Field(description="The settings that are not secret.")
+    secrets_set: list[str] = Field(description="Which secret fields have a value. The values are never returned.")
+    secrets_readable: bool = Field(
+        description="False when the stored secrets cannot be decrypted (the instance key changed): enter them again.",
+    )
+    events: list[str] | None = Field(None, description="Event types sent to this channel. Null for all.")
+    min_severity: str
+    mode: str = Field(description="instant or digest.")
+    digest_hour: int
+    created: SpoolmanDateTime
+    last_success: SpoolmanDateTime | None = None
+    last_error: str | None = None
+    last_error_at: SpoolmanDateTime | None = None
+    last_digest: SpoolmanDateTime | None = None
+
+
+class NotificationChannelCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    provider: str
+    enabled: bool = True
+    config: dict[str, Any] = Field(default_factory=dict)
+    secrets: dict[str, Any] = Field(default_factory=dict, description="Credentials. Never returned.")
+    events: list[str] | None = None
+    min_severity: str = "info"
+    mode: str = "instant"
+    digest_hour: int = Field(8, ge=0, le=23)
+
+
+class NotificationChannelUpdate(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=64)
+    enabled: bool | None = None
+    config: dict[str, Any] | None = None
+    secrets: dict[str, Any] | None = Field(
+        None,
+        description="Only the keys given change; a key set to null or empty is removed.",
+    )
+    events: list[str] | None = None
+    min_severity: str | None = None
+    mode: str | None = None
+    digest_hour: int | None = Field(None, ge=0, le=23)
+
+
+class NotificationTestResult(BaseModel):
+    ok: bool
+    error: str | None = Field(None, description="Why it failed, with credentials removed.")
+
+
+class NotificationPreferences(BaseModel):
+    muted_events: list[str] = Field(description="Event types the calling user does not want to see.")
+
+
+class NotificationThresholdOut(BaseModel):
+    id: int
+    scope: str = Field(description="spool, filament or material.")
+    scope_key: str = Field(description="The spool or filament id, or the material (lowercase).")
+    low_weight: float = Field(description="Grams.")
+
+
+class NotificationThresholdIn(BaseModel):
+    scope: str = Field(description="spool, filament or material.")
+    scope_key: str = Field(min_length=1, max_length=64)
+    low_weight: float = Field(ge=0, le=100000, description="Grams.")
+
+
+class NotificationEvaluateResult(BaseModel):
+    created: int
+    resolved: int
+    active: int
