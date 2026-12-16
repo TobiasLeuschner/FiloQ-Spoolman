@@ -203,7 +203,8 @@
 
 	// --- weight chart -----------------------------------------------------------
 
-	const W = 600;
+	let chartWidth = $state(600);
+	let W = $derived(Math.max(240, chartWidth));
 	const H = 140;
 	const PAD_L = 44;
 	const PAD_R = 8;
@@ -335,7 +336,7 @@
 			{/if}
 
 			{#if chart}
-				<figure class="chart">
+				<figure class="chart" bind:clientWidth={chartWidth}>
 					<svg viewBox="0 0 {W} {H}" role="img" aria-label={m['history.chartLabel']()}>
 						<line class="axis" x1={PAD_L} x2={W - PAD_R} y1={chart.yBottom} y2={chart.yBottom} />
 						<line class="grid" x1={PAD_L} x2={W - PAD_R} y1={chart.yTop} y2={chart.yTop} />

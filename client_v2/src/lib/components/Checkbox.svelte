@@ -14,17 +14,20 @@
 		checked = $bindable(false),
 		id,
 		disabled = false,
-		label
+		label,
+		onchange
 	}: {
 		checked?: boolean;
 		id?: string;
 		disabled?: boolean;
 		label: string;
+		/** Called with the new state after the user toggles it. */
+		onchange?: (checked: boolean) => void;
 	} = $props();
 </script>
 
 <label class="check" class:disabled>
-	<input type="checkbox" {id} bind:checked {disabled} />
+	<input type="checkbox" {id} bind:checked {disabled} onchange={() => onchange?.(checked)} />
 	<span>{label}</span>
 </label>
 

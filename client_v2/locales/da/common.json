@@ -280,7 +280,6 @@
     "labels.hintNowrap": "Teksten forbliver på én linje; alt ud over bredden beskæres.",
     "labels.hintSwatch": "Fyldes med spolens filamentfarve(r) ved udskrivning.",
     "labels.hintWrap": "Ombryd et felt for at skjule det, når det er tomt:",
-    "labels.imageDesc": "",
     "labels.imageZipNote": "Flere end {{threshold}} etiketter leveres som én samlet ZIP-fil.",
     "labels.insertField": "Indsæt felt",
     "labels.kind.qr": "QR kode",

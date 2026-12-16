@@ -294,7 +294,6 @@
     "labels.hintNowrap": "Besedilo ostane v eni vrstici; vse, kar presega širino, je odrezano.",
     "labels.hintSwatch": "Ob tiskanju se zapolni z barvami filamenta na kolutu.",
     "labels.hintWrap": "Obdajte polje, da ga skrijete, ko je prazno:",
-    "labels.imageDesc": "",
     "labels.imageZipNote": "Več kot {{threshold}} nalepk se dostavi kot ena datoteka zip.",
     "labels.insertField": "Vstavi polje",
     "labels.kind.qr": "Koda QR",

@@ -272,7 +272,6 @@
     "labels.hintNowrap": "文字保持單行顯示，超出寬度的部分將被截斷。",
     "labels.hintSwatch": "列印時會使用線軸所裝線材的顏色。",
     "labels.hintWrap": "將欄位包在條件式中，使其在空白時隱藏：",
-    "labels.imageDesc": "",
     "labels.imageZipNote": "超過 {{threshold}} 個標籤時，所有標籤會合併成單一壓縮檔供下載。",
     "labels.insertField": "插入變數欄位",
     "labels.kind.qr": "QR 碼",
