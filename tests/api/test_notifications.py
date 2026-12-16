@@ -222,6 +222,21 @@ async def test_german_texts(api: httpx.AsyncClient):
     assert item["message"].endswith("ist leer.")
 
 
+@pytest.mark.asyncio
+async def test_texts_in_the_readers_language(api: httpx.AsyncClient):
+    spool = await make_spool(api)
+    await api.put(f"/spool/{spool['id']}/use", json={"use_weight": 1000})
+    await _evaluate(api)
+    stored = (await api.get("/notification")).json()[0]
+    assert stored["title"].startswith("Spool")
+    german = (await api.get("/notification", params={"lang": "de-DE"})).json()[0]
+    assert german["title"].startswith("Spule")
+    assert german["message"].endswith("ist leer.")
+    # Unknown languages fall back to English; malformed ones are refused.
+    assert (await api.get("/notification", params={"lang": "fr"})).json()[0]["title"] == stored["title"]
+    assert (await api.get("/notification", params={"lang": "../x"})).status_code == 422
+
+
 # Read status and preferences.
 
 

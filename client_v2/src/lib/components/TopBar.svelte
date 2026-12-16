@@ -12,6 +12,8 @@
 	import ScanLine from '@lucide/svelte/icons/scan-line';
 	import Search from '@lucide/svelte/icons/search';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import Bell from '@lucide/svelte/icons/bell';
+	import { notifications } from '$lib/stores/notifications.svelte';
 	import { afterNavigate } from '$app/navigation';
 
 	interface Props {
@@ -38,6 +40,13 @@
 	}
 	// Collapse once a result (or any nav) has been followed.
 	afterNavigate(() => (searchOpen = false));
+
+	// The inbox belongs to a person: shown to signed-in users, and to everyone when sign-in
+	// is off. An anonymous reader has no read state to show.
+	let showBell = $derived(auth.canRead && (!auth.enabled || auth.authenticated));
+	$effect(() => {
+		if (showBell) return notifications.start();
+	});
 </script>
 
 <header class="topbar">
@@ -73,6 +82,24 @@
 			<div class="add-desktop">
 				<Button onclick={onadd}><Plus size={15} /> {m['topbar.addSpools']()}</Button>
 			</div>
+		{/if}
+
+		{#if showBell}
+			<a
+				class="bell"
+				href={resolve('/notifications')}
+				title={m['notifications.title']()}
+				aria-label={notifications.unread
+					? m['notifications.bellUnread']({ count: notifications.unread })
+					: m['notifications.title']()}
+			>
+				<Bell size={17} />
+				{#if notifications.unread}
+					<span class="bell-count" aria-hidden="true"
+						>{notifications.unread > 99 ? '99+' : notifications.unread}</span
+					>
+				{/if}
+			</a>
 		{/if}
 
 		<!-- Only rendered when the server actually enforces auth, so the default
@@ -116,6 +143,47 @@
 </header>
 
 <style>
+	.bell {
+		position: relative;
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		border-radius: var(--radius-md);
+		color: var(--text-2);
+	}
+	.bell:hover {
+		color: var(--text);
+		background: var(--surface-2);
+	}
+	.bell:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.bell-count {
+		position: absolute;
+		top: 2px;
+		right: 0;
+		min-width: 16px;
+		height: 16px;
+		padding: 0 4px;
+		box-sizing: border-box;
+		border-radius: 8px;
+		background: var(--accent-fill);
+		color: #fff;
+		font-size: 10px;
+		font-weight: 700;
+		line-height: 16px;
+		text-align: center;
+	}
+	@media (max-width: 1060px) {
+		.bell {
+			width: 44px;
+			height: 44px;
+		}
+	}
 	.topbar {
 		flex: none;
 		background: var(--surface);
@@ -143,7 +211,7 @@
 	.search-desktop :global(.search) {
 		width: 100%;
 	}
-	@media (max-width: 1200px) {
+	@media (max-width: 1360px) {
 		.who {
 			display: none;
 		}

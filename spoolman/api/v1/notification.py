@@ -92,6 +92,35 @@ def _read_join(reader: int | None) -> sqlalchemy.ColumnElement[bool]:
 # Listing and read status.
 
 
+def _filters(
+    event_type: str | None,
+    severity: str | None,
+    *,
+    active_only: bool,
+) -> list[sqlalchemy.ColumnElement[bool]]:
+    """Turn the listing's filter parameters into conditions."""
+    conditions: list[sqlalchemy.ColumnElement[bool]] = []
+    if event_type:
+        conditions.append(models.Notification.event_type.in_([e.strip() for e in event_type.split(",")]))
+    if severity:
+        conditions.append(models.Notification.severity.in_([s.strip() for s in severity.split(",")]))
+    if active_only:
+        conditions.append(models.Notification.active.is_(True))
+    return conditions
+
+
+def _translate(items: list[NotificationOut], lang: str) -> None:
+    """Render the texts again in another language.
+
+    Stored notifications keep the text they were created with; a known event type is rendered
+    again from its parameters, anything else keeps its stored text.
+    """
+    language = lang.split("-")[0]
+    for item in items:
+        if item.event_type in events.EVENTS:
+            item.title, item.message = events.render(item.event_type, item.data, language)
+
+
 @router.get(
     "",
     name="Find notifications",
@@ -114,17 +143,21 @@ async def find(
     severity: Annotated[str | None, Query(description="Comma-separated severities.")] = None,
     include_muted: bool = False,  # noqa: FBT001, FBT002
     include_deliveries: bool = False,  # noqa: FBT001, FBT002
+    lang: Annotated[
+        str | None,
+        Query(
+            pattern="^[a-z]{2}(-[A-Za-z]{2,4})?$",
+            description=(
+                "Render title and message in this language (en or de; others fall back to English) instead of "
+                "the server's notification_language."
+            ),
+        ),
+    ] = None,
 ) -> JSONResponse:
     reader = _reader(principal)
-    conditions: list[sqlalchemy.ColumnElement[bool]] = []
+    conditions = _filters(event_type, severity, active_only=active_only)
     if not include_muted and (muted := await _muted(db, reader)):
         conditions.append(models.Notification.event_type.not_in(muted))
-    if event_type:
-        conditions.append(models.Notification.event_type.in_([e.strip() for e in event_type.split(",")]))
-    if severity:
-        conditions.append(models.Notification.severity.in_([s.strip() for s in severity.split(",")]))
-    if active_only:
-        conditions.append(models.Notification.active.is_(True))
     base = sqlalchemy.select(models.Notification, models.NotificationRead.read_at).outerjoin(
         models.NotificationRead,
         _read_join(reader),
@@ -139,6 +172,8 @@ async def find(
         await db.execute(base.where(*listed).order_by(models.Notification.id.desc()).limit(limit).offset(offset))
     ).all()
     items = [NotificationOut.from_db(n, read=read_at is not None) for n, read_at in rows]
+    if lang:
+        _translate(items, lang)
     if include_deliveries:
         if not (principal.is_admin or principal.kind is PrincipalKind.DISABLED):
             raise PermissionDeniedError("Delivery details are for administrators.")

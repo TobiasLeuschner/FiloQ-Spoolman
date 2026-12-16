@@ -27,6 +27,7 @@
 		type ManualEvent
 	} from '$lib/api/history';
 	import { isAbortError } from '$lib/api/http';
+	import { keyPart } from '$lib/utils/messageKey';
 	import { dateLocale, formatDateTime, formatShortDate } from '$lib/utils/datetime';
 	import { weightAuto } from '$lib/utils/format';
 	import { auth } from '$lib/stores/auth.svelte';
@@ -153,8 +154,8 @@
 	// --- labels ---------------------------------------------------------------
 
 	const messages = m as unknown as Record<string, (() => string) | undefined>;
-	const eventLabel = (type: string) => messages[`history.event.${type}`]?.() ?? type;
-	const categoryLabel = (cat: string) => messages[`history.category.${cat}`]?.() ?? cat;
+	const eventLabel = (type: string) => messages[`history.event.${keyPart(type)}`]?.() ?? type;
+	const categoryLabel = (cat: string) => messages[`history.category.${keyPart(cat)}`]?.() ?? cat;
 	const sourceLabel = (src: string) => messages[`history.source.${src}`]?.() ?? src;
 
 	function show(value: unknown): string {
