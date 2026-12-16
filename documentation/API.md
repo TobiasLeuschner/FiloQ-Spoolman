@@ -233,7 +233,7 @@ See [NOTIFICATIONS.md](NOTIFICATIONS.md) for what is reported and how channels b
 | `GET /import/batches`, `GET /import/batches/{id}` | manage | Import journal with counts and row errors. |
 | `POST /import/batches/{id}/revert` | manage | Takes an import back: created items are deleted, updated ones get their old values. Refused for items changed since. |
 | `GET /export/spools?ids=1,2&delimiter=semicolon` (also `filaments`, `vendors`, `locations`) | manage | Selection, filtered or all. Cells starting with `=`, `+`, `-`, `@`, tab or CR are prefixed so spreadsheets do not run them as formulas. |
-| `POST /bulk/spool`, `POST /bulk/filament` | edit | `{"ids": [1,2,3], "action": "update\|archive\|unarchive\|delete", "data": {...}, "dry_run": true}`. `dry_run` shows what would change. IDs, NFC tags and QR codes stay. |
+| `POST /bulk/spool`, `POST /bulk/filament` | edit | `{"ids": [1,2,3], "action": "update\|archive\|unarchive\|delete", "data": {...}, "dry_run": true}`. `dry_run` shows what would change. `delete` needs the manage level, as for single items; a filament that still has spools is not deleted. IDs, NFC tags and QR codes stay. |
 
 Import body:
 
@@ -296,6 +296,6 @@ The server refuses to start if a route has no permission check.
 | GET, POST, PATCH, DELETE | /notification/providers, /notification/channels, /notification/channels/{id}, /notification/channels/{id}/test | administrator |
 | GET, POST | /import/targets, /import/template, /import/preview, /import, /import/batches, /import/batches/{id}, /import/batches/{id}/revert | manage |
 | GET | /export/spools, /export/filaments, /export/vendors, /export/locations | manage |
-| POST | /bulk/spool, /bulk/filament | edit |
+| POST | /bulk/spool, /bulk/filament | edit (action `delete`: manage) |
 | GET | /backups/status | read |
 | all | every other /backups route | administrator |
