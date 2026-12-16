@@ -14,6 +14,7 @@ from spoolman import capabilities, env, update_check
 from spoolman.auth.coverage import assert_routes_covered
 from spoolman.auth.dependencies import require_level, ws_authenticated
 from spoolman.auth.levels import Level
+from spoolman.body_limit import BodyLimitMiddleware
 from spoolman.context import ChangeContextMiddleware
 from spoolman.database.database import backup_global_db
 from spoolman.exceptions import AuthenticationRequiredError, ItemNotFoundError, PermissionDeniedError
@@ -65,6 +66,8 @@ app = FastAPI(
 )
 
 
+# Before anything reads a body: a bound on its size, for everyone, signed in or not.
+app.add_middleware(BodyLimitMiddleware)
 # Records who makes each change and where it comes from, for the spool history.
 app.add_middleware(ChangeContextMiddleware)
 # Outermost: during a restore nothing else reaches the routes.

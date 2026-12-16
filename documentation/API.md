@@ -122,7 +122,7 @@ Errors are JSON with a `message`:
 | 404 | The item does not exist. On original Spoolman also: the endpoint does not exist. |
 | 409 | A duplicate request with the same idempotency key is still running; or a restore/backup is already running. |
 | 412 | `If-Match` did not match: the spool changed. |
-| 413 | Upload too large (`SPOOLMAN_BACKUP_UPLOAD_LIMIT_MB`, import size limit). |
+| 413 | Request body larger than 32 MB (checked before anything else, for every route), or a backup upload larger than `SPOOLMAN_BACKUP_UPLOAD_LIMIT_MB`. |
 | 422 | Validation error (FastAPI format with `detail`), or an idempotency key reused with another body. |
 | 503 | Maintenance (restore running). |
 
