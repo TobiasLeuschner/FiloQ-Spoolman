@@ -166,6 +166,20 @@ async def test_compare_and_partial_history(api: httpx.AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_average_counts_consumption_from_before_the_history(api: httpx.AsyncClient):
+    # Imported or dated back: consumption older than the start of the history still counts, and
+    # the average must not be taken over the few days since the history started.
+    await _history_since(datetime(2026, 2, 27))  # noqa: DTZ001
+    spool = await _spool(api, await _filament(api, "PLA"))
+    await api.put(f"/spool/{spool['id']}/use", json={"use_weight": 290})
+    await _set_dates(spool["id"], datetime(2026, 2, 1))  # noqa: DTZ001
+    params = {"date_from": "2026-01-30T00:00:00Z", "date_to": "2026-03-01T00:00:00Z"}
+    data = (await api.get("/stats/consumption", params=params)).json()
+    assert data["average_per_day"] == pytest.approx(290 / 28)  # from the earliest event, 1 February
+    assert data["data_quality"]["history_since"].startswith("2026-02-27")
+
+
+@pytest.mark.asyncio
 async def test_stock_is_worked_back_from_now(api: httpx.AsyncClient):
     await _history_since(datetime(2026, 1, 2))  # noqa: DTZ001
     spool = await _spool(api, await _filament(api, "PLA"))

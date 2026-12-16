@@ -527,7 +527,10 @@ async def consumption(
 
     total = _total(rows)
     since = await spool_event.history_since(db)
-    covered_start = max(start, since) if since is not None else start
+    # Consumption from before the history started (imported or dated back) is real data too:
+    # the covered range starts at the earliest event if that is earlier.
+    covered_since = min(since, *(row.date for row in rows)) if since is not None and rows else since
+    covered_start = max(start, covered_since) if covered_since is not None else start
     covered_days = max((end - covered_start).total_seconds() / 86400, 0.0)
 
     previous = None
