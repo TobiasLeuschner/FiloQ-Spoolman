@@ -7,9 +7,9 @@ before migrating).
 
 ## Database migrations
 
-The migrations use only portable operations (new tables, indexes, foreign keys). Upgrade and full
-downgrade were run on SQLite (test suite) and MySQL; PostgreSQL and CockroachDB are covered by the
-project's Docker integration tests, which have not been run for this change yet.
+The migrations use only portable operations (new tables, indexes, foreign keys). Upgrade, full
+downgrade and re-upgrade were run on SQLite (test suite), MySQL 9, MariaDB 13.1, PostgreSQL 11 and
+CockroachDB 23.1, and the integration test suite passes against each of them.
 
 | Revision | Adds | Downgrade |
 | --- | --- | --- |
