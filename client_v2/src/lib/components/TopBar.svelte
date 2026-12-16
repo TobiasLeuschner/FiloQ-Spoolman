@@ -393,4 +393,29 @@
 		font-size: 0.75rem;
 		white-space: nowrap;
 	}
+
+	/* Phones: five 44px buttons, the account link and sign-out do not fit next to the
+	   wordmark, and a single overflowing control makes the whole page scroll sideways.
+	   The logo keeps its mark, the gaps tighten, and signing out moves to the account
+	   page, which the account icon still opens. */
+	@media (max-width: 480px) {
+		.row.primary {
+			gap: 8px;
+			padding: 0 12px;
+		}
+		.row.primary :global(.logo span) {
+			display: none;
+		}
+		.account {
+			margin-left: 0;
+		}
+		.who-link {
+			justify-content: center;
+			width: 44px;
+			height: 44px;
+		}
+		.signout {
+			display: none;
+		}
+	}
 </style>

@@ -242,7 +242,7 @@
 					<th>#</th>
 					<th>{m['data.bulk.colFilament']()}</th>
 					<th>{m['data.bulk.colLocation']()}</th>
-					<th>{m['data.bulk.colLot']()}</th>
+					<th class="lot">{m['data.bulk.colLot']()}</th>
 					<th class="r">{m['data.bulk.colRemaining']()}</th>
 				</tr>
 			</thead>
@@ -264,7 +264,7 @@
 							{#if r.archived}<span class="badge">{m['data.bulk.archivedBadge']()}</span>{/if}
 						</td>
 						<td>{r.location ?? '—'}</td>
-						<td>{r.lot_nr ?? '—'}</td>
+						<td class="lot">{r.lot_nr ?? '—'}</td>
 						<td class="r num">{r.remaining_weight != null ? weightAuto(r.remaining_weight) : '—'}</td>
 					</tr>
 				{:else}
@@ -514,6 +514,17 @@
 	}
 	.table-wrap {
 		overflow-x: auto;
+	}
+	/* Phones: the lot number is the column least needed to pick spools, and without it
+	   the table fits a 320px screen instead of scrolling sideways. */
+	@media (max-width: 480px) {
+		.lot {
+			display: none;
+		}
+		th,
+		td {
+			padding: 6px 6px;
+		}
 	}
 	table {
 		width: 100%;

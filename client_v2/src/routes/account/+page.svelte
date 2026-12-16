@@ -8,6 +8,7 @@
 	import * as m from '$lib/paraglide/messages';
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import LogOut from '@lucide/svelte/icons/log-out';
 
 	// The signed-in user's own account. Unlike /users this needs no admin rights, and
 	// unlike the rest of the app it is only reachable at all when auth is enabled —
@@ -74,6 +75,12 @@
 					</a>
 				</Card>
 			{/if}
+
+			<!-- On phones the top bar has no room for its sign-out button, so it lives here. -->
+			<button class="signout" type="button" onclick={() => auth.signOut()}>
+				<LogOut size={15} />
+				{m['auth.signOut']()}
+			</button>
 		{/if}
 	</div>
 </div>
@@ -125,6 +132,25 @@
 	}
 	.pad {
 		padding: 14px 16px;
+	}
+	.signout {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		margin-top: 28px;
+		padding: 0 16px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-md);
+		background: none;
+		color: var(--text-2);
+		font: inherit;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.signout:hover {
+		color: var(--text);
+		border-color: var(--accent);
 	}
 	.notice {
 		margin: 12px 0 0;

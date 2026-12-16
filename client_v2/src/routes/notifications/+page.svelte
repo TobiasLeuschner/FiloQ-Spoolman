@@ -113,7 +113,8 @@
 		gap: 4px;
 		border-bottom: 1px solid var(--border);
 		margin-bottom: 16px;
-		overflow-x: auto;
+		/* Wrap onto a second line on phones rather than scrolling sideways. */
+		flex-wrap: wrap;
 	}
 	.tab {
 		all: unset;
