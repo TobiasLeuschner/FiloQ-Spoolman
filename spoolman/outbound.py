@@ -75,6 +75,32 @@ def validate_url(url: str) -> str:
     return url
 
 
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+_HOSTNAME = re.compile(rf"^(?=.{{1,253}}$){_LABEL}(?:\.{_LABEL})*\.?$")
+
+
+def validate_host(host: str) -> str:
+    """Check a configured host name or address for a non-HTTP service (FTP).
+
+    The same rules as :func:`validate_url` for the host part: a literal address that must not
+    be contacted is refused now; a name is resolved and checked when it is used.
+    """
+    host = host.strip() if isinstance(host, str) else ""
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
+    if not host:
+        raise OutboundURLError("A host is required.")
+    try:
+        literal = ipaddress.ip_address(host)
+    except ValueError:
+        literal = None
+    if literal is None and not _HOSTNAME.match(host):
+        raise OutboundURLError("Enter a host name or an IP address, without a scheme or a path.")
+    if literal is not None and not _address_allowed(str(literal)):
+        raise OutboundURLError(f"The address {host} is not allowed.")
+    return host
+
+
 def _address_allowed(address: str) -> bool:
     ip = ipaddress.ip_address(address)
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:

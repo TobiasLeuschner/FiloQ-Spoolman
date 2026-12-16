@@ -47,12 +47,16 @@ on while a backup runs.
 | Local | `<SPOOLMAN_DIR_BACKUPS>/filoq` (in Docker `/home/app/.local/share/spoolman/backups/filoq`). The path cannot be changed through the web client, so an administrator account cannot be used to write files elsewhere on the server. For a **NAS**, mount it there as a volume. |
 | S3-compatible | AWS S3, MinIO, Backblaze B2, Cloudflare R2, Wasabi, Garage: endpoint, region, bucket, optional prefix, path-style addressing, access key, secret key. |
 | WebDAV | Nextcloud, ownCloud, Synology, any WebDAV server: URL of a folder, username, password. |
+| FTP / FTPS | A NAS, router or web host: server, port, username, password, folder (created if missing). Explicit FTPS (TLS) is the default and the certificate is verified; verification can be turned off for a self-signed certificate on your own network. Plain FTP sends the password and the backup unencrypted and has to be chosen on purpose. Implicit FTPS (port 990) and SFTP are not supported. |
 
 Every backup is written locally first and then copied to the selected remote targets. *Test*
-writes and deletes a small file. Remote targets go through the same address checks as
-notification channels (http/https only, no redirects, no cloud metadata addresses, loopback only
-with `SPOOLMAN_OUTBOUND_ALLOW_LOOPBACK=TRUE`). Credentials are encrypted at rest and never shown
-again.
+lists the backups at the target, which needs working credentials. Remote targets go through the
+same address checks as notification channels (http/https only, no redirects, no cloud metadata
+addresses, loopback only with `SPOOLMAN_OUTBOUND_ALLOW_LOOPBACK=TRUE`). FTP gets the same address
+check on its host; in passive mode the data connection always goes to the server's own address,
+never to one the server announces. FTPS data connections resume the control connection's TLS
+session, which vsftpd, FileZilla Server and many NAS require. Credentials are encrypted at rest
+and never shown again.
 
 Docker example with a NAS share mounted on the host:
 
@@ -100,7 +104,7 @@ read these files, and Spoolman cannot read `.fqbak` files.
 ## Limits
 
 * Uploads to and downloads from S3/WebDAV hold the file in memory; very large instances (hundreds
-  of MB of history) need that much RAM for the copy.
+  of MB of history) need that much RAM for the copy. FTP streams the file.
 * A backup can only be restored into the same or a newer FiloQ Spoolman version.
 * Archives are checked before they are read: at most 4 GB uncompressed, a compression ratio of at
   most 200 per member, so a crafted file cannot fill the disk.

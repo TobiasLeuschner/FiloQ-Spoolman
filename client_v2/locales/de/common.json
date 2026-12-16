@@ -1523,6 +1523,7 @@
     "backups.uploaded": "Backup hochgeladen. Prüfe es vor dem Wiederherstellen.",
     "backups.fromS3": "Von S3 holen",
     "backups.fromWebdav": "Von WebDAV holen",
+    "backups.fromFtp": "Von FTP holen",
     "backups.remoteTitle": "Backups bei {{target}}",
     "backups.remoteEmpty": "Dort wurden keine Backups gefunden.",
     "backups.fetch": "Auf diesen Server holen",
@@ -1606,5 +1607,15 @@
     "backups.settings.test": "Verbindung testen",
     "backups.settings.testOk": "Verbindung funktioniert",
     "backups.settings.testFailed": "Verbindung fehlgeschlagen: {{error}}",
+    "backups.settings.useFtp": "FTP / FTPS (NAS, Webhoster, …)",
+    "backups.settings.host": "Server",
+    "backups.settings.port": "Port",
+    "backups.settings.ftpFolder": "Ordner",
+    "backups.settings.security": "Verbindung",
+    "backups.settings.securityTls": "FTPS (verschlüsselt)",
+    "backups.settings.securityPlain": "FTP (unverschlüsselt)",
+    "backups.settings.verifyTls": "Zertifikat prüfen",
+    "backups.settings.verifyTlsOff": "Ohne Zertifikatsprüfung ist die Verbindung verschlüsselt, aber nicht gegen einen fremden Server abgesichert, der sich dazwischenschaltet. Nur für ein selbst signiertes Zertifikat im eigenen Netz verwenden.",
+    "backups.settings.plainWarning": "Unverschlüsseltes FTP überträgt Passwort und Backup im Klartext. Nur im eigenen Netz verwenden und Backups am besten verschlüsseln.",
     "backups.settings.targetsHint": "Ein lokaler Ordner auf einem NAS oder Docker-Volume braucht kein Ziel: binde ihn als Backup-Ordner ein."
 }

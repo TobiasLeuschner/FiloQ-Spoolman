@@ -32,8 +32,8 @@ _Keep track of your inventory of 3D-printer filament spools — in the look of t
   Telegram, e-mail or Home Assistant. Thresholds per spool, filament or material; instant or daily digest.
 * **CSV import and bulk changes**: an import wizard with column mapping, preview, validation, a journal and
   undo; exports of a selection; bulk edits of location, filament, prices and extra fields, archive and delete.
-* **Backups**: manual and scheduled, compressed and optionally encrypted, to local storage, a NAS, S3 or
-  WebDAV, with retention, checksums and a restore wizard that makes a safety backup first. Administrators only.
+* **Backups**: manual and scheduled, compressed and optionally encrypted, to local storage, a NAS, S3,
+  WebDAV or FTP/FTPS, with retention, checksums and a restore wizard that makes a safety backup first. Administrators only.
 * **Capabilities for clients**: `GET /api/v1/capabilities` tells apps what this server can do; idempotency
   keys make retried bookings safe. The Spoolman API itself is unchanged.
 * The update check and the links in the web client point to this repository.

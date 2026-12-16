@@ -49,6 +49,7 @@ CLEARED_ON_RESTORE: Final = frozenset({"idempotency_record", "auth_session"})
 KINDS: Final = ("manual", "scheduled", "pre_restore", "uploaded")
 SCHEDULES: Final = ("off", "hourly", "daily", "weekly")
 KEEP_PRE_RESTORE: Final = 3
+REMOTE_TARGETS: Final = ("s3", "webdav", "ftp")
 INSERT_BATCH: Final = 500
 RETRY_FAILED_AFTER: Final = timedelta(hours=1)
 
@@ -63,6 +64,7 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "upload_to": [],
     "s3": None,
     "webdav": None,
+    "ftp": None,
 }
 
 _lock = asyncio.Lock()
@@ -135,10 +137,10 @@ def validate_config(values: dict[str, Any], secrets: dict[str, Any]) -> dict[str
     if secrets.get("passphrase") and len(str(secrets["passphrase"])) < 12:  # noqa: PLR2004
         raise ValueError("The passphrase must have at least 12 characters.")
     upload_to = values.get("upload_to") or []
-    if not isinstance(upload_to, list) or any(t not in ("s3", "webdav") for t in upload_to):
-        raise ValueError("upload_to may list s3 and webdav.")
+    if not isinstance(upload_to, list) or any(t not in REMOTE_TARGETS for t in upload_to):
+        raise ValueError(f"upload_to may list {', '.join(REMOTE_TARGETS)}.")
     clean["upload_to"] = list(dict.fromkeys(upload_to))
-    for name in ("s3", "webdav"):
+    for name in REMOTE_TARGETS:
         target_values = values.get(name)
         if target_values:
             target_secrets = (secrets.get(name) or {}) if isinstance(secrets.get(name), dict) else {}

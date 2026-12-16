@@ -264,8 +264,8 @@ Administrators only (`manage` level **and** administrator rights; API keys never
 | Endpoint | |
 | --- | --- |
 | `GET /backups/status` | read level: `{"maintenance": false, "backup_running": false}` (for clients that see 503s). |
-| `GET`/`PUT /backups/config` | Schedule, retention, compression, encryption, S3/WebDAV targets. Secrets are write-only. |
-| `POST /backups/targets/{local\|s3\|webdav}/test` | Writes and deletes a test file. |
+| `GET`/`PUT /backups/config` | Schedule, retention, compression, encryption, S3/WebDAV/FTP targets. Secrets are write-only. |
+| `POST /backups/targets/{local\|s3\|webdav\|ftp}/test` | Lists the target's backups: `{"ok": true, "files": 3}` or `{"ok": false, "error": "..."}`. |
 | `GET /backups`, `POST /backups` (`{"note": "..."}`) | List, create now. |
 | `GET /backups/{id}/download`, `DELETE /backups/{id}` | |
 | `POST /backups/upload?filename=...` | Body: the `.fqbak` file (`application/octet-stream`). |

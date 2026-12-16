@@ -67,7 +67,8 @@ class BackupConfigIn(BaseModel):
     secrets: dict[str, Any] = Field(
         default_factory=dict,
         description=(
-            "passphrase, and {s3: {access_key, secret_key}}, {webdav: {password}}. Left out: kept; empty: removed."
+            "passphrase, and {s3: {access_key, secret_key}}, {webdav: {password}}, {ftp: {password}}. "
+            "Left out: kept; empty: removed."
         ),
     )
 
@@ -86,6 +87,12 @@ class RestoreIn(PassphraseIn):
 
 class FetchIn(BaseModel):
     name: str = Field(max_length=128)
+
+
+class RemoteFileOut(BaseModel):
+    name: str
+    size: int | None = Field(None, description="Bytes.")
+    modified: SpoolmanDateTime | None = Field(None, description="Last change at the target. UTC Timezone.")
 
 
 class StatusOut(BaseModel):
@@ -121,6 +128,7 @@ def _config_out(config: service.Config) -> BackupConfigOut:
             "passphrase": bool(secrets.get("passphrase")),
             "s3": sorted(k for k, v in (secrets.get("s3") or {}).items() if v),
             "webdav": sorted(k for k, v in (secrets.get("webdav") or {}).items() if v),
+            "ftp": sorted(k for k, v in (secrets.get("ftp") or {}).items() if v),
         },
         local_folder=str(targets.local_dir()),
     )
@@ -361,6 +369,7 @@ async def upload(
 @router.get(
     "/remote/{name}",
     name="List backups at a target",
+    response_model=list[RemoteFileOut],
     responses={400: {"model": Message}, 404: {"model": Message}},
     dependencies=[Depends(require_admin())],
 )
@@ -371,13 +380,13 @@ async def remote_list(db: Annotated[AsyncSession, Depends(get_db_session)], name
         files = await service.target(await service.load_config(db), name).list()
     except (targets.TargetError, service.BackupError) as exc:
         return _error(400, str(exc))
-    return JSONResponse(content=jsonable_encoder([f.__dict__ for f in files]))
+    return JSONResponse(content=jsonable_encoder([RemoteFileOut(**f.__dict__) for f in files]))
 
 
 @router.post(
     "/remote/{name}/fetch",
     name="Fetch a backup from a target",
-    description="Downloads a backup from S3 or WebDAV to this server, to inspect and restore it.",
+    description="Downloads a backup from S3, WebDAV or FTP to this server, to inspect and restore it.",
     status_code=201,
     response_model=BackupOut,
     responses={400: {"model": Message}, 404: {"model": Message}},

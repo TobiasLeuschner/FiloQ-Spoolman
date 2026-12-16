@@ -20,7 +20,7 @@ This file collects what is not released yet.
   templates, preview, validation, duplicate handling, one transaction, journal and undo. Exports of a
   selection or filter, with a choice of delimiter. Bulk changes of spools and filaments with a dry run.
 - Backups of all data as `.fqbak` (JSON per table, checksums, signed manifest, optional AES-256-GCM
-  encryption) to the local backup folder, S3 or WebDAV, manual or hourly/daily/weekly with retention;
+  encryption) to the local backup folder, S3, WebDAV or FTP/FTPS, manual or hourly/daily/weekly with retention;
   restore with a check, a safety backup, maintenance mode and one transaction. Administrators only.
 - `GET /api/v1/capabilities`, `Idempotency-Key`, `ETag`/`If-Match` on spools, `X-Spoolman-*` change
   headers.

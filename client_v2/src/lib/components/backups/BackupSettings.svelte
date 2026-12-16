@@ -13,7 +13,7 @@
 
 	let loaded = $state(false);
 	let folder = $state('');
-	let stored = $state<api.ConfigResponse['secrets_set']>({ passphrase: false, s3: [], webdav: [] });
+	let stored = $state<api.ConfigResponse['secrets_set']>({ passphrase: false, s3: [], webdav: [], ftp: [] });
 	let cfg = $state<api.BackupConfig>({
 		schedule: 'off',
 		time: '03:00',
@@ -24,10 +24,12 @@
 		encrypt: false,
 		upload_to: [],
 		s3: null,
-		webdav: null
+		webdav: null,
+		ftp: null
 	});
 	let useS3 = $state(false);
 	let useWebdav = $state(false);
+	let useFtp = $state(false);
 	let s3 = $state<api.S3Config>({
 		endpoint: '',
 		bucket: '',
@@ -36,7 +38,16 @@
 		path_style: true
 	});
 	let webdav = $state<api.WebDavConfig>({ url: '', username: '' });
-	let secrets = $state({ passphrase: '', access_key: '', secret_key: '', password: '' });
+	let ftp = $state<api.FtpConfig>({
+		host: '',
+		port: 21,
+		username: '',
+		folder: '/',
+		security: 'tls',
+		verify_tls: true
+	});
+	const NO_SECRETS = { passphrase: '', access_key: '', secret_key: '', password: '', ftp_password: '' };
+	let secrets = $state({ ...NO_SECRETS });
 	let saving = $state(false);
 	let error = $state('');
 	let testing = $state<string | null>(null);
@@ -47,9 +58,11 @@
 		folder = res.local_folder;
 		useS3 = res.config.s3 !== null;
 		useWebdav = res.config.webdav !== null;
+		useFtp = res.config.ftp != null;
 		if (res.config.s3) s3 = { ...res.config.s3 };
 		if (res.config.webdav) webdav = { ...res.config.webdav };
-		secrets = { passphrase: '', access_key: '', secret_key: '', password: '' };
+		if (res.config.ftp) ftp = { ...res.config.ftp };
+		secrets = { ...NO_SECRETS };
 		loaded = true;
 	}
 
@@ -74,7 +87,9 @@
 			if (secrets.secret_key) patch.s3.secret_key = secrets.secret_key;
 		}
 		if (secrets.password) patch.webdav = { password: secrets.password };
-		const uploads = cfg.upload_to.filter((t) => (t === 's3' ? useS3 : useWebdav));
+		if (secrets.ftp_password) patch.ftp = { password: secrets.ftp_password };
+		const enabled: Record<api.RemoteTarget, boolean> = { s3: useS3, webdav: useWebdav, ftp: useFtp };
+		const uploads = cfg.upload_to.filter((t) => enabled[t]);
 		try {
 			apply(
 				await api.saveConfig(
@@ -86,7 +101,8 @@
 						weekday: Number(cfg.weekday),
 						upload_to: uploads,
 						s3: useS3 ? s3 : null,
-						webdav: useWebdav ? webdav : null
+						webdav: useWebdav ? webdav : null,
+						ftp: useFtp ? { ...ftp, port: Number(ftp.port) } : null
 					},
 					patch
 				)
@@ -100,7 +116,7 @@
 		}
 	}
 
-	async function test(name: 's3' | 'webdav') {
+	async function test(name: api.RemoteTarget) {
 		testing = name;
 		try {
 			const res = await api.testTarget(name);
@@ -113,7 +129,7 @@
 		}
 	}
 
-	function toggleUpload(name: 's3' | 'webdav', on: boolean) {
+	function toggleUpload(name: api.RemoteTarget, on: boolean) {
 		cfg.upload_to = on ? [...new Set([...cfg.upload_to, name])] : cfg.upload_to.filter((t) => t !== name);
 	}
 
@@ -295,6 +311,60 @@
 						>
 					</div>
 				{/if}
+				<Checkbox label={m['backups.settings.useFtp']()} bind:checked={useFtp} />
+				{#if useFtp}
+					<div class="grid">
+						<label class="field"
+							><span class="field-label">{m['backups.settings.host']()}</span>
+							<input class="ctl" bind:value={ftp.host} required placeholder="nas.local" /></label
+						>
+						<label class="field"
+							><span class="field-label">{m['backups.settings.port']()}</span>
+							<input class="ctl" type="number" min="1" max="65535" bind:value={ftp.port} required /></label
+						>
+						<label class="field"
+							><span class="field-label">{m['backups.settings.username']()}</span>
+							<input class="ctl" bind:value={ftp.username} autocomplete="off" /></label
+						>
+						<label class="field"
+							><span class="field-label">{m['backups.settings.password']()}</span>
+							<input
+								class="ctl"
+								type="password"
+								autocomplete="off"
+								bind:value={secrets.ftp_password}
+								placeholder={stored.ftp?.includes('password') ? m['backups.settings.stored']() : ''}
+							/></label
+						>
+						<label class="field"
+							><span class="field-label">{m['backups.settings.ftpFolder']()}</span>
+							<input class="ctl" bind:value={ftp.folder} placeholder="/backups/filoq" /></label
+						>
+						<label class="field"
+							><span class="field-label">{m['backups.settings.security']()}</span>
+							<select class="ctl" bind:value={ftp.security}>
+								<option value="tls">{m['backups.settings.securityTls']()}</option>
+								<option value="plain">{m['backups.settings.securityPlain']()}</option>
+							</select></label
+						>
+					</div>
+					{#if ftp.security === 'tls'}
+						<Checkbox label={m['backups.settings.verifyTls']()} bind:checked={ftp.verify_tls} />
+						{#if !ftp.verify_tls}<p class="warn small">{m['backups.settings.verifyTlsOff']()}</p>{/if}
+					{:else}
+						<p class="warn small">{m['backups.settings.plainWarning']()}</p>
+					{/if}
+					<div class="row">
+						<Checkbox
+							label={m['backups.settings.uploadEach']()}
+							checked={cfg.upload_to.includes('ftp')}
+							onchange={(on) => toggleUpload('ftp', on)}
+						/>
+						<button type="button" class="link" disabled={testing !== null} onclick={() => test('ftp')}
+							>{m['backups.settings.test']()}</button
+						>
+					</div>
+				{/if}
 				<p class="dim small">{m['backups.settings.targetsHint']()}</p>
 			</div>
 		</Card>
@@ -364,6 +434,9 @@
 	}
 	.dim {
 		color: var(--text-dim);
+	}
+	.warn {
+		color: var(--danger);
 	}
 	.small {
 		font-size: 12px;

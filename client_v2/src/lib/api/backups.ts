@@ -35,6 +35,19 @@ export interface WebDavConfig {
 	username: string;
 }
 
+export interface FtpConfig {
+	host: string;
+	port: number;
+	username: string;
+	folder: string;
+	/** tls: explicit FTPS. plain: unencrypted, password included. */
+	security: 'tls' | 'plain';
+	verify_tls: boolean;
+}
+
+/** The remote targets a backup can be uploaded to and fetched from. */
+export type RemoteTarget = 's3' | 'webdav' | 'ftp';
+
 export interface BackupConfig {
 	schedule: 'off' | 'hourly' | 'daily' | 'weekly';
 	time: string;
@@ -43,14 +56,15 @@ export interface BackupConfig {
 	keep_days: number;
 	compression: number;
 	encrypt: boolean;
-	upload_to: ('s3' | 'webdav')[];
+	upload_to: RemoteTarget[];
 	s3: S3Config | null;
 	webdav: WebDavConfig | null;
+	ftp: FtpConfig | null;
 }
 
 export interface ConfigResponse {
 	config: BackupConfig;
-	secrets_set: { passphrase: boolean; s3: string[]; webdav: string[] };
+	secrets_set: { passphrase: boolean; s3: string[]; webdav: string[]; ftp: string[] };
 	local_folder: string;
 }
 
@@ -58,6 +72,7 @@ export interface SecretsPatch {
 	passphrase?: string | null;
 	s3?: { access_key?: string | null; secret_key?: string | null };
 	webdav?: { password?: string | null };
+	ftp?: { password?: string | null };
 }
 
 export interface Inspection {
@@ -91,7 +106,7 @@ export const status = (signal?: AbortSignal) =>
 export const getConfig = (signal?: AbortSignal) => getJson<ConfigResponse>('/backups/config', {}, signal);
 export const saveConfig = (config: Partial<BackupConfig>, secrets: SecretsPatch) =>
 	putJson<ConfigResponse>('/backups/config', { config, secrets });
-export const testTarget = (name: 's3' | 'webdav') =>
+export const testTarget = (name: RemoteTarget) =>
 	postJson<{ ok: boolean; error?: string | null }>(`/backups/targets/${name}/test`, {});
 
 export async function list(limit: number, offset: number, signal?: AbortSignal) {
@@ -103,9 +118,9 @@ export const remove = (id: number, remote: boolean) =>
 	deleteResource(`/backups/${id}${remote ? '?remote=true' : ''}`);
 export const downloadUrl = (id: number) => `${API_BASE}/backups/${id}/download`;
 export const upload = (file: File) => postBytes<Backup>('/backups/upload', file, { filename: file.name });
-export const remoteList = (name: 's3' | 'webdav', signal?: AbortSignal) =>
+export const remoteList = (name: RemoteTarget, signal?: AbortSignal) =>
 	getJson<RemoteFile[]>(`/backups/remote/${name}`, {}, signal);
-export const remoteFetch = (name: 's3' | 'webdav', file: string) =>
+export const remoteFetch = (name: RemoteTarget, file: string) =>
 	postJson<Backup>(`/backups/remote/${name}/fetch`, { name: file });
 export const inspect = (id: number, passphrase: string | null) =>
 	postJson<Inspection>(`/backups/${id}/inspect`, { passphrase: passphrase || null });

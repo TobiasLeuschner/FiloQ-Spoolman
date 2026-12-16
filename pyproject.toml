@@ -49,6 +49,8 @@ dev = [
     "pytest-asyncio~=1.4.0",
     "httpx~=0.28.1",
     "poethepoet>=0.40.0",
+    "pyftpdlib>=2.0",
+    "pyopenssl>=24",
 ]
 
 [tool.poe.tasks.generate-docs]

@@ -37,7 +37,8 @@
 	let deleting = $state<api.Backup | null>(null);
 	let deleteRemote = $state(false);
 	let busy = $state(false);
-	let remoteTarget = $state<'s3' | 'webdav' | null>(null);
+	let remoteTarget = $state<api.RemoteTarget | null>(null);
+	const TARGET_NAMES: Record<api.RemoteTarget, string> = { s3: 'S3', webdav: 'WebDAV', ftp: 'FTP' };
 	let remoteFiles = $state<api.RemoteFile[]>([]);
 	let remoteError = $state('');
 
@@ -113,7 +114,7 @@
 		}
 	}
 
-	async function browse(name: 's3' | 'webdav') {
+	async function browse(name: api.RemoteTarget) {
 		remoteTarget = name;
 		remoteFiles = [];
 		remoteError = '';
@@ -216,15 +217,14 @@
 					</label>
 					<button class="link" onclick={() => browse('s3')}>{m['backups.fromS3']()}</button>
 					<button class="link" onclick={() => browse('webdav')}>{m['backups.fromWebdav']()}</button>
+					<button class="link" onclick={() => browse('ftp')}>{m['backups.fromFtp']()}</button>
 				</div>
 
 				{#if remoteTarget}
 					<Card>
 						<div class="remote">
 							<div class="remote-head">
-								<strong
-									>{m['backups.remoteTitle']({ target: remoteTarget === 's3' ? 'S3' : 'WebDAV' })}</strong
-								>
+								<strong>{m['backups.remoteTitle']({ target: TARGET_NAMES[remoteTarget] })}</strong>
 								<button class="link" onclick={() => (remoteTarget = null)}>{m['backups.close']()}</button>
 							</div>
 							{#if remoteError}

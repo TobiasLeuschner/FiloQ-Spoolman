@@ -1516,6 +1516,7 @@
     "backups.uploaded": "Backup uploaded. Check it before restoring.",
     "backups.fromS3": "Fetch from S3",
     "backups.fromWebdav": "Fetch from WebDAV",
+    "backups.fromFtp": "Fetch from FTP",
     "backups.remoteTitle": "Backups at {{target}}",
     "backups.remoteEmpty": "No backups found there.",
     "backups.fetch": "Fetch to this server",
@@ -1599,5 +1600,15 @@
     "backups.settings.test": "Test connection",
     "backups.settings.testOk": "Connection works",
     "backups.settings.testFailed": "Connection failed: {{error}}",
+    "backups.settings.useFtp": "FTP / FTPS (NAS, web host, …)",
+    "backups.settings.host": "Server",
+    "backups.settings.port": "Port",
+    "backups.settings.ftpFolder": "Folder",
+    "backups.settings.security": "Connection",
+    "backups.settings.securityTls": "FTPS (encrypted)",
+    "backups.settings.securityPlain": "FTP (unencrypted)",
+    "backups.settings.verifyTls": "Verify the certificate",
+    "backups.settings.verifyTlsOff": "Without certificate verification the connection is encrypted but not protected against another server placing itself in between. Use it only for a self-signed certificate on your own network.",
+    "backups.settings.plainWarning": "Plain FTP sends the password and the backup in clear text. Use it only on your own network, and preferably encrypt the backups.",
     "backups.settings.targetsHint": "A local folder on a NAS or Docker volume needs no target: mount it as the backups folder."
 }

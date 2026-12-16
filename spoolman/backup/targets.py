@@ -1,23 +1,29 @@
-"""Where backups are kept: the local backup folder, S3-compatible storage, WebDAV.
+"""Where backups are kept: the local backup folder, S3-compatible storage, WebDAV, FTP.
 
 The local folder is ``<SPOOLMAN_DIR_BACKUPS>/filoq`` and nothing else: the path is not
 configurable through the API, so an administrator's session cannot be used to write files
 anywhere on the server. A NAS is used by mounting it there (a Docker or Unraid volume).
 
-Remote targets go through spoolman.outbound (no redirects, no cloud metadata addresses) and
-their errors are redacted of credentials. S3 requests are signed with AWS Signature Version 4,
-which AWS, MinIO, Backblaze B2, Cloudflare R2, Wasabi and Garage all accept.
+Remote targets go through spoolman.outbound (no redirects, no cloud metadata addresses; FTP
+through its host check) and their errors are redacted of credentials. S3 requests are signed
+with AWS Signature Version 4, which AWS, MinIO, Backblaze B2, Cloudflare R2, Wasabi and Garage
+all accept.
 """
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
+import ftplib
 import hashlib
 import hmac
 import re
+import socket
+import ssl
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Final
+from typing import Any, ClassVar, Final, TypeVar
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -26,6 +32,7 @@ from spoolman import env, outbound
 
 NAME_PATTERN: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 TIMEOUT: Final = 120.0
+_T = TypeVar("_T")
 
 
 class TargetError(Exception):
@@ -350,6 +357,215 @@ class WebDAV(Target):
             raise self._fail(response, "Delete failed")
 
 
+class _SessionReusingFTPTLS(ftplib.FTP_TLS):
+    """FTPS whose data connections resume the control connection's TLS session.
+
+    vsftpd (require_ssl_reuse, its default), FileZilla Server and many NAS refuse a data
+    connection that starts a fresh TLS session, and ftplib does not resume one by itself.
+    """
+
+    def ntransfercmd(self, cmd: str, rest: int | str | None = None) -> tuple[socket.socket, int | None]:
+        """Open the data connection, then wrap it with the control connection's session."""
+        conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)  # noqa: S321 - the TLS wrap follows
+        if self._prot_p:  # type: ignore[attr-defined]
+            conn = self.context.wrap_socket(
+                conn,
+                server_hostname=self.host,
+                session=self.sock.session,  # type: ignore[union-attr]
+            )
+        return conn, size
+
+
+class FTP(Target):
+    """An FTP folder, by default over TLS (explicit FTPS).
+
+    Plain FTP sends the password unencrypted and has to be chosen on purpose; it is meant for a
+    NAS on the local network that offers nothing else. Passive mode connects to the address of
+    the control connection, never to the one the server announces, so a server cannot point the
+    data connection at another host.
+    """
+
+    name = "ftp"
+    secret_keys = ("password",)
+    SECURITY: ClassVar[tuple[str, ...]] = ("tls", "plain")
+
+    @classmethod
+    def validate(cls, config: dict[str, Any], secrets: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG003
+        """Require the host; check the port, user name and folder."""
+        host = outbound.validate_host(str(config.get("host") or ""))
+        port = config.get("port") or 21
+        if not isinstance(port, int) or not 1 <= port <= 65535:  # noqa: PLR2004
+            raise ValueError("The port must be a number from 1 to 65535.")
+        username = str(config.get("username") or "")
+        if len(username) > 128 or any(c in username for c in "\r\n"):  # noqa: PLR2004
+            raise ValueError("Enter a valid user name.")
+        folder = "/" + str(config.get("folder") or "").strip().strip("/")
+        if len(folder) > 512 or ".." in folder.split("/") or any(ord(c) < 32 for c in folder):  # noqa: PLR2004
+            raise ValueError("Enter a folder path such as /backups/filoq.")
+        security = config.get("security") or "tls"
+        if security not in cls.SECURITY:
+            raise ValueError(f"security must be one of: {', '.join(cls.SECURITY)}.")
+        return {
+            "host": host,
+            "port": port,
+            "username": username,
+            "folder": folder,
+            "security": security,
+            "verify_tls": config.get("verify_tls") is not False,
+        }
+
+    def _connect(self) -> ftplib.FTP:
+        config = self.config
+        if config["security"] == "tls":
+            context = ssl.create_default_context()
+            if not config.get("verify_tls", True):
+                context.check_hostname = False
+                context.verify_mode = ssl.CERT_NONE
+            ftp: ftplib.FTP = _SessionReusingFTPTLS(context=context, timeout=TIMEOUT)
+        else:
+            ftp = ftplib.FTP(timeout=TIMEOUT)  # noqa: S321 - plain FTP only when chosen explicitly
+        # The default, stated: PASV answers are not trusted for the address (see the class).
+        ftp.trust_server_pasv_ipv4_address = False
+        ftp.connect(config["host"], config["port"])
+        try:
+            ftp.login(config["username"] or "anonymous", self.secrets.get("password") or "")
+            if isinstance(ftp, ftplib.FTP_TLS):
+                ftp.prot_p()
+        except BaseException:
+            ftp.close()
+            raise
+        return ftp
+
+    def _enter_folder(self, ftp: ftplib.FTP, *, create: bool) -> None:
+        folder = self.config["folder"]
+        try:
+            ftp.cwd(folder)
+        except ftplib.error_perm:
+            if not create:
+                raise
+            ftp.cwd("/")
+            for part in folder.strip("/").split("/"):
+                try:
+                    ftp.cwd(part)
+                except ftplib.error_perm:  # noqa: PERF203 - one step per missing folder
+                    ftp.mkd(part)
+                    ftp.cwd(part)
+
+    async def _run(self, what: str, action: Callable[[ftplib.FTP], _T], *, create: bool = False) -> _T:
+        """Connect, enter the folder and run a blocking action in a worker thread."""
+        try:
+            await outbound.check_hostname(self.config["host"])
+        except outbound.OutboundURLError as exc:
+            raise TargetError(str(exc)) from None
+
+        def work() -> _T:
+            ftp = self._connect()
+            try:
+                self._enter_folder(ftp, create=create)
+                return action(ftp)
+            finally:
+                try:
+                    ftp.quit()
+                except (*ftplib.all_errors, ssl.SSLError):
+                    ftp.close()
+
+        try:
+            return await asyncio.to_thread(work)
+        except TargetError:
+            raise
+        except (*ftplib.all_errors, ssl.SSLError) as exc:
+            detail = outbound.redact(f"{type(exc).__name__}: {exc}", self._hidden())
+            raise TargetError(f"{what}: {detail}") from None
+
+    async def put(self, source: Path, name: str) -> None:
+        """Upload a file, creating the folder if it is missing."""
+        name = check_name(name)
+
+        def upload(ftp: ftplib.FTP) -> None:
+            with source.open("rb") as handle:
+                ftp.storbinary(f"STOR {name}", handle)
+
+        await self._run("Upload failed", upload, create=True)
+
+    async def get(self, name: str, target: Path) -> None:
+        """Download a file."""
+        name = check_name(name)
+
+        def download(ftp: ftplib.FTP) -> None:
+            with target.open("wb") as handle:
+                ftp.retrbinary(f"RETR {name}", handle.write)
+
+        await self._run("Download failed", download)
+
+    async def list(self) -> list[RemoteFile]:
+        """List the folder, with MLSD where the server has it."""
+
+        def listing(ftp: ftplib.FTP) -> list[RemoteFile]:
+            files = []
+            # MLSD only where FEAT announces it (RFC 3659). Trying it blind opens a data
+            # connection for a command the server does not know, which some servers handle
+            # badly (vsftpd's listener was seen to crash).
+            if _has_mlsd(ftp):
+                entries = [(n, f) for n, f in ftp.mlsd(facts=["type", "size", "modify"]) if f.get("type") == "file"]
+            else:
+                entries = [(n, {}) for n in ftp.nlst()]
+            for name, facts in entries[:10000]:
+                name = name.rsplit("/", 1)[-1]  # noqa: PLW2901
+                if not name.endswith(".fqbak") or not NAME_PATTERN.match(name):
+                    continue
+                size = int(facts["size"]) if str(facts.get("size", "")).isdigit() else None
+                modified = _parse_ftp_time(facts.get("modify", ""))
+                if not facts:
+                    size, modified = _ftp_size_and_time(ftp, name)
+                files.append(RemoteFile(name, size, modified))
+            return files
+
+        return await self._run("Listing failed", listing)
+
+    async def delete(self, name: str) -> None:
+        """Delete a file; one that is already gone is fine."""
+        name = check_name(name)
+
+        def remove(ftp: ftplib.FTP) -> None:
+            try:
+                ftp.delete(name)
+            except ftplib.error_perm as exc:
+                if not str(exc).startswith("550"):
+                    raise
+
+        await self._run("Delete failed", remove)
+
+
+def _parse_ftp_time(value: str) -> dt.datetime | None:
+    """Read an MLSD or MDTM time (YYYYMMDDHHMMSS, UTC)."""
+    try:
+        return dt.datetime.strptime(value[:14], "%Y%m%d%H%M%S")  # noqa: DTZ007
+    except ValueError:
+        return None
+
+
+def _has_mlsd(ftp: ftplib.FTP) -> bool:
+    """Whether the server announces MLST/MLSD in its FEAT reply."""
+    try:
+        features = ftp.sendcmd("FEAT")
+    except ftplib.error_perm:
+        return False
+    return any(line.strip().upper().startswith("MLST") for line in features.splitlines()[1:])
+
+
+def _ftp_size_and_time(ftp: ftplib.FTP, name: str) -> tuple[int | None, dt.datetime | None]:
+    """Ask for a file's size and time one by one, for servers without MLSD."""
+    try:
+        size = ftp.size(name)
+    except ftplib.error_perm:
+        size = None
+    try:
+        modified = _parse_ftp_time(ftp.sendcmd(f"MDTM {name}").split()[-1])
+    except ftplib.error_perm:
+        modified = None
+    return size, modified
+
+
 def _canonical_query(query: str) -> str:
     """Encode and sort query parameters the way SigV4 wants: every key with an =, even if empty."""
     if not query:
@@ -377,4 +593,4 @@ def _parse_http_time(value: str) -> dt.datetime | None:
         return None
 
 
-TARGETS: Final[dict[str, type[Target]]] = {"local": Local, "s3": S3, "webdav": WebDAV}
+TARGETS: Final[dict[str, type[Target]]] = {"local": Local, "s3": S3, "webdav": WebDAV, "ftp": FTP}
