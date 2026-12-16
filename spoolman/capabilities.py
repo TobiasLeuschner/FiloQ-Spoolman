@@ -34,6 +34,9 @@ FEATURES: Final[dict[str, int]] = {
     "location_extra_fields": 1,
     "location_ids": 1,
     "stocktake": 1,
+    # Spool history: /spool/{id}/history, /history. Version 1 also has the spool ETag/If-Match.
+    "spool_history": 1,
+    "spool_etag": 1,
     # Request conventions.
     "idempotency_keys": 1,
     "change_source_headers": 1,

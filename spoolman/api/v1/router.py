@@ -28,6 +28,7 @@ from . import (
     externaldb,
     field,
     filament,
+    history,
     migration,
     models,
     other,
@@ -187,6 +188,7 @@ app.include_router(users.router)
 app.include_router(audit.router)
 app.include_router(filament.router)
 app.include_router(spool.router)
+app.include_router(history.router)
 app.include_router(vendor.router)
 app.include_router(setting.router)
 app.include_router(field.router)

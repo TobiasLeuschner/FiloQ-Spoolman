@@ -26,6 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from spoolman.context import SOURCE_STOCKTAKE, change_scope
 from spoolman.database import models
 from spoolman.database import setting as setting_db
 from spoolman.database import spool as spool_db
@@ -430,6 +431,24 @@ async def finish(
     _open(stocktake)
     spools = await spools_by_id(db, [i.spool_id for i in stocktake.items if i.spool_id is not None])
 
+    # The corrections are recorded in each spool's history as stocktake differences, not as
+    # consumption: a spool that weighs less than expected was not necessarily printed with.
+    with change_scope(source=SOURCE_STOCKTAKE, category="stocktake", comment=f"Stocktake #{stocktake.id}"):
+        await _apply_all(db, stocktake, spools, defaults)
+
+    stocktake.status = STATUS_FINISHED
+    stocktake.finished = _now()
+    stocktake.finished_by = _user(username)
+    await db.commit()
+    return stocktake
+
+
+async def _apply_all(
+    db: AsyncSession,
+    stocktake: models.Stocktake,
+    spools: dict[int, models.Spool],
+    defaults: FinishDefaults,
+) -> None:
     for item in stocktake.items:
         spool = spools.get(item.spool_id) if item.spool_id is not None else None
         if item.status == ITEM_PENDING:
@@ -449,12 +468,6 @@ async def finish(
             if apply_weight:
                 applied += await _apply_weight(db, stocktake, item, spool)
         item.applied = ",".join(applied) or None
-
-    stocktake.status = STATUS_FINISHED
-    stocktake.finished = _now()
-    stocktake.finished_by = _user(username)
-    await db.commit()
-    return stocktake
 
 
 async def _apply_weight(

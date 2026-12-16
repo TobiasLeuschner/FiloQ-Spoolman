@@ -108,3 +108,8 @@ register_setting("auth_audit_retention_days", SettingType.NUMBER, json.dumps(90)
 register_setting("stocktake_weight_tolerance", SettingType.NUMBER, json.dumps(20))
 register_setting("stocktake_interval_days", SettingType.NUMBER, json.dumps(0))
 register_setting("stocktake_location_intervals", SettingType.OBJECT, json.dumps({}))
+
+# When the spool history started recording (written by the migration that created it). Earlier
+# changes were not recorded; clients use this to say from when on a spool's history is complete.
+# Read-only in practice: nothing in the server reads it back for a decision.
+register_setting("spool_history_since", SettingType.STRING, json.dumps(""))

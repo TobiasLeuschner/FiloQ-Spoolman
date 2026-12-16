@@ -451,3 +451,52 @@ class IdempotencyRecord(Base):
     status_code: Mapped[int | None] = mapped_column()
     response: Mapped[str | None] = mapped_column(Text())
     created: Mapped[datetime] = mapped_column(index=True)
+
+
+class SpoolEvent(Base):
+    """One entry in a spool's history: a change to the spool, who made it and where it came from.
+
+    Kept apart from the audit log on purpose: that one records security events and says so
+    (spoolman.auth.audit). This is the domain history the web client and the FiloQ app show and
+    the statistics are computed from. See spoolman.database.spool_event for what is recorded.
+
+    `spool_id` is set to null when the spool is deleted, so a history row never points at a
+    later spool that SQLite may give the same id; `spool_label` keeps it readable. `filament_id`
+    is a snapshot without a foreign key, so deleting a filament later does not fail on it.
+
+    Consumption reported in quick succession (Moonraker reports every few seconds while
+    printing) is merged into one row: `date` is when it began, `date_end` when it was last
+    extended and `merged_count` how many reports it holds.
+    """
+
+    __tablename__ = "spool_event"
+    __table_args__ = (Index("ix_spool_event_spool_id_date", "spool_id", "date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    date: Mapped[datetime] = mapped_column(index=True)
+    date_end: Mapped[datetime | None] = mapped_column()
+    spool_id: Mapped[int | None] = mapped_column(ForeignKey("spool.id", ondelete="SET NULL"), index=True)
+    spool_label: Mapped[str | None] = mapped_column(String(256))
+    filament_id: Mapped[int | None] = mapped_column(index=True)
+    event_type: Mapped[str] = mapped_column(String(32), index=True)
+    category: Mapped[str] = mapped_column(String(16), index=True)
+    field: Mapped[str | None] = mapped_column(String(64))
+    old_value: Mapped[str | None] = mapped_column(Text(), comment="JSON.")
+    new_value: Mapped[str | None] = mapped_column(Text(), comment="JSON.")
+    weight_delta: Mapped[float | None] = mapped_column(comment="Change of the remaining filament weight, grams.")
+    consumed: Mapped[float | None] = mapped_column(comment="Filament consumed, grams. Only for consumption.")
+    cost: Mapped[float | None] = mapped_column(comment="Value of the consumed filament.")
+    currency: Mapped[str | None] = mapped_column(String(8))
+    remaining_weight: Mapped[float | None] = mapped_column(comment="Remaining filament after the event, grams.")
+    location: Mapped[str | None] = mapped_column(String(64))
+    source: Mapped[str] = mapped_column(String(32), index=True)
+    actor_kind: Mapped[str | None] = mapped_column(String(16))
+    actor_user_id: Mapped[int | None] = mapped_column()
+    actor_name: Mapped[str | None] = mapped_column(String(64))
+    client: Mapped[str | None] = mapped_column(String(128))
+    printer: Mapped[str | None] = mapped_column(String(64), index=True)
+    job: Mapped[str | None] = mapped_column(String(128))
+    comment: Mapped[str | None] = mapped_column(String(1024))
+    batch_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    request_id: Mapped[str | None] = mapped_column(String(64))
+    merged_count: Mapped[int] = mapped_column(default=1)

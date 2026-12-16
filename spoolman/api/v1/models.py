@@ -3,7 +3,7 @@
 import json
 from datetime import datetime, timezone
 from enum import Enum
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, PlainSerializer
 
@@ -1272,3 +1272,125 @@ class AuthAuditEntry(BaseModel):
             user_agent=entry.user_agent,
             detail=detail,
         )
+
+
+class SpoolHistoryEvent(BaseModel):
+    id: int = Field(description="Unique ID of the history entry.")
+    date: SpoolmanDateTime = Field(description="When it happened. UTC Timezone.")
+    date_end: SpoolmanDateTime | None = Field(
+        None,
+        description="For merged consumption reports: when the last report arrived. UTC Timezone.",
+    )
+    spool_id: int | None = Field(None, description="The spool. Null once the spool was deleted.")
+    spool_label: str | None = Field(None, description="Name of a deleted spool.")
+    filament_id: int | None = Field(None, description="The spool's filament at the time.")
+    event_type: str = Field(
+        description=(
+            "created, consumed, measured, weight_corrected, refilled, location_changed, filament_changed, "
+            "price_changed, field_changed, extra_changed, archived, unarchived, deleted, tag_linked, tag_unlinked, "
+            "dried or note."
+        ),
+        examples=["consumed"],
+    )
+    category: str = Field(
+        description=(
+            "consumption, correction, stocktake, refill, movement, master_data, lifecycle, tag, drying or note. "
+            "Only consumption counts as filament used."
+        ),
+        examples=["consumption"],
+    )
+    field: str | None = Field(None, description="The attribute that changed, e.g. location or an extra field key.")
+    old_value: Any = Field(None, description="The value before.")
+    new_value: Any = Field(None, description="The value after.")
+    weight_delta: float | None = Field(None, description="Change of the remaining filament weight, grams.")
+    consumed: float | None = Field(None, description="Filament used, grams. Only for consumption.")
+    cost: float | None = Field(None, description="Value of the filament used.")
+    currency: str | None = Field(None, description="Currency of `cost`.")
+    remaining_weight: float | None = Field(None, description="Remaining filament afterwards, grams.")
+    location: str | None = Field(None, description="The spool's location at the time.")
+    source: str = Field(
+        description="Where the change came from: web, filoq-app, moonraker, octoprint, scale, stocktake, import, ...",
+        examples=["moonraker"],
+    )
+    actor_kind: str | None = Field(None, description="user, apikey, anonymous or disabled (no sign-in).")
+    actor_name: str | None = Field(None, description="The user, or the API key's name.")
+    client: str | None = Field(None, description="The client's user agent.")
+    printer: str | None = Field(None, description="The printer, when known.")
+    job: str | None = Field(None, description="The print job, when known.")
+    comment: str | None = Field(None, description="A comment.")
+    batch_id: str | None = Field(None, description="Groups the entries of one import or bulk change.")
+    merged_count: int = Field(1, description="How many consumption reports this entry holds.")
+
+    @staticmethod
+    def from_db(item: "Any") -> "SpoolHistoryEvent":  # noqa: ANN401
+        """Create a new Pydantic object from a database object."""
+        from spoolman.database.spool_event import decode  # noqa: PLC0415
+
+        return SpoolHistoryEvent(
+            id=item.id,
+            date=item.date,
+            date_end=item.date_end,
+            spool_id=item.spool_id,
+            spool_label=item.spool_label,
+            filament_id=item.filament_id,
+            event_type=item.event_type,
+            category=item.category,
+            field=item.field,
+            old_value=decode(item.old_value),
+            new_value=decode(item.new_value),
+            weight_delta=item.weight_delta,
+            consumed=item.consumed,
+            cost=item.cost,
+            currency=item.currency,
+            remaining_weight=item.remaining_weight,
+            location=item.location,
+            source=item.source,
+            actor_kind=item.actor_kind,
+            actor_name=item.actor_name,
+            client=item.client,
+            printer=item.printer,
+            job=item.job,
+            comment=item.comment,
+            batch_id=item.batch_id,
+            merged_count=item.merged_count or 1,
+        )
+
+
+class WeightPoint(BaseModel):
+    date: SpoolmanDateTime = Field(description="UTC Timezone.")
+    remaining_weight: float = Field(description="Remaining filament, grams.")
+
+
+class SpoolHistorySummary(BaseModel):
+    spool_id: int
+    history_since: SpoolmanDateTime | None = Field(
+        None,
+        description="When this server started recording history. Earlier changes are unknown.",
+    )
+    complete: bool = Field(
+        description="True when the spool was created after history_since, so its history is complete.",
+    )
+    event_count: int
+    first_event: SpoolmanDateTime | None = None
+    last_event: SpoolmanDateTime | None = None
+    consumed: float = Field(description="Recorded consumption, grams.")
+    consumed_per_day: float | None = Field(
+        None, description="Average recorded consumption per day since the first entry."
+    )
+    weight_change_by_category: dict[str, float] = Field(
+        description="Net change of the remaining weight per category, grams.",
+    )
+    consumed_by_source: dict[str, float]
+    consumed_by_printer: dict[str, float]
+    consumed_cost: dict[str, float] = Field(description="Value of the recorded consumption per currency.")
+    weight_series: list[WeightPoint] = Field(description="Remaining weight after each entry, at most 1000 points.")
+
+
+class SpoolHistoryCreate(BaseModel):
+    event_type: str = Field(description="dried or note.", examples=["dried"])
+    date: datetime | None = Field(None, description="When it happened. Defaults to now.")
+    comment: str | None = Field(None, max_length=1024)
+
+
+class SpoolHistoryCommentUpdate(BaseModel):
+    comment: str | None = Field(None, max_length=1024, description="The new comment. Null removes it.")

@@ -37,6 +37,8 @@ from spoolman.auth.principal import Principal, PrincipalKind
 SOURCE_HEADER: Final = "x-spoolman-source"
 PRINTER_HEADER: Final = "x-spoolman-printer"
 JOB_HEADER: Final = "x-spoolman-job"
+REASON_HEADER: Final = "x-spoolman-reason"
+COMMENT_HEADER: Final = "x-spoolman-comment"
 REQUEST_ID_HEADER: Final = "x-request-id"
 USER_AGENT_HEADER: Final = "user-agent"
 
@@ -71,6 +73,10 @@ MAX_SOURCE: Final = 32
 MAX_LABEL: Final = 64
 MAX_JOB: Final = 128
 MAX_CLIENT: Final = 128
+MAX_COMMENT: Final = 1024
+# Categories a client may give a weight change with X-Spoolman-Reason. Kept in step with
+# spoolman.database.spool_event.WEIGHT_CATEGORIES, which this module cannot import.
+REASONS: Final = ("consumption", "correction", "refill", "stocktake")
 
 
 def clean_source(value: str | None) -> str | None:
@@ -88,6 +94,11 @@ def clean_label(value: str | None, limit: int = MAX_LABEL) -> str | None:
     # Control characters have no business in a printer name and would garble a CSV export.
     cleaned = "".join(ch for ch in value if ch.isprintable()).strip()
     return cleaned[:limit] or None
+
+
+def _reason(value: str | None) -> str | None:
+    reason = (value or "").strip().lower()
+    return reason if reason in REASONS else None
 
 
 @dataclass
@@ -204,6 +215,8 @@ class ChangeContextMiddleware:
             printer=clean_label(headers.get(PRINTER_HEADER)),
             job=clean_label(headers.get(JOB_HEADER), MAX_JOB),
             request_id=clean_label(headers.get(REQUEST_ID_HEADER)),
+            comment=clean_label(headers.get(COMMENT_HEADER), MAX_COMMENT),
+            category=_reason(headers.get(REASON_HEADER)),
         )
         token = _current.set(ctx)
         try:

@@ -28,7 +28,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.api.v1.models import EventType
-from spoolman.database import filament, models, spool, vendor
+from spoolman.database import filament, models, spool, spool_event, vendor
 from spoolman.exceptions import ItemCreateError, ItemNotFoundError, TagConflictError
 from spoolman.tags import TARGET_FILAMENT, TARGET_SPOOL, normalize_format, normalize_uid
 from spoolman.tags import decode as tag_decode
@@ -125,6 +125,8 @@ async def _link(
         added=datetime.utcnow().replace(microsecond=0),
     )
     target.tags.append(tag)
+    if isinstance(target, models.Spool):
+        await spool_event.record(db, target, spool_event.TAG_LINKED, spool_event.TAG, field="tag", new=uid)
     try:
         if not commit:
             await db.flush()
@@ -150,6 +152,8 @@ async def _unlink(db: AsyncSession, target: Target, uid: str) -> None:
         if tag.uid == uid:
             # delete-orphan on the relationship turns this into the DELETE.
             target.tags.remove(tag)
+            if isinstance(target, models.Spool):
+                await spool_event.record(db, target, spool_event.TAG_UNLINKED, spool_event.TAG, field="tag", old=uid)
             break
     else:
         raise ItemNotFoundError(f"{_target_type(target).capitalize()} {target.id} has no tag with UID {uid}.")

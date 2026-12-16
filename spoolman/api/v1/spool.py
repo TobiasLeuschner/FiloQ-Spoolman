@@ -29,7 +29,7 @@ from spoolman.auth.dependencies import require_level, ws_authenticated
 from spoolman.auth.levels import Level
 
 # Aliased: `tag` is taken by the find endpoint's query parameter, whose name is API surface.
-from spoolman.database import spool
+from spoolman.database import spool, spool_event
 from spoolman.database import tag as tag_db
 from spoolman.database.database import get_db_session
 from spoolman.database.utils import parse_sort
@@ -736,9 +736,25 @@ async def rename_field_value(
 async def get(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     spool_id: int,
+    response: Response,
 ) -> Spool:
     db_item = await spool.get_by_id(db, spool_id)
+    response.headers["ETag"] = await _etag(db, spool_id)
     return Spool.from_db(db_item)
+
+
+async def _etag(db: AsyncSession, spool_id: int) -> str:
+    """Name the spool's current version: its latest history entry.
+
+    Every change to a spool is recorded in its history, so a new entry means a new version.
+    Weak, because the representation (exclude_none, extra fields) is not byte-for-byte fixed.
+    """
+    return f'W/"{spool_id}-{await spool_event.latest_event_id(db, spool_id)}"'
+
+
+def _etag_matches(header: str, current: str) -> bool:
+    candidates = [c.strip() for c in header.split(",")]
+    return "*" in candidates or current in candidates or current.removeprefix("W/") in candidates
 
 
 @router.websocket(
@@ -837,15 +853,30 @@ async def _create(db: AsyncSession, body: "SpoolParameters"):  # noqa: ANN202
     responses={
         400: {"model": Message},
         404: {"model": Message},
+        412: {"model": Message, "description": "If-Match was given and the spool has changed since."},
     },
     dependencies=[Depends(require_level(Level.EDIT))],
 )
 async def update(  # noqa: ANN201
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     spool_id: int,
     body: SpoolUpdateParameters,
 ):
     patch_data = body.model_dump(exclude_unset=True)
+
+    # Optional optimistic concurrency: a client that read the spool with its ETag can make the
+    # change conditional on nobody else having changed it since.
+    if_match = request.headers.get("if-match")
+    if if_match is not None:
+        await spool.get_by_id(db, spool_id)
+        current = await _etag(db, spool_id)
+        if not _etag_matches(if_match, current):
+            return JSONResponse(
+                status_code=412,
+                content={"message": "The spool was changed by someone else. Reload it and try again."},
+                headers={"ETag": current},
+            )
 
     if body.remaining_weight is not None and body.used_weight is not None:
         return JSONResponse(

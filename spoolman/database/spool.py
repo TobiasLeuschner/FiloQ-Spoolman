@@ -23,7 +23,7 @@ from spoolman.api.v1.models import (
     _sanitize_color_hex,
     _sanitize_multi_color_hexes,
 )
-from spoolman.database import filament, models
+from spoolman.database import filament, models, spool_event
 from spoolman.database import location as db_location
 from spoolman.database import setting as db_setting
 from spoolman.database.extra_field_query import (
@@ -136,6 +136,8 @@ async def create(
         tags=[],
     )
     db.add(spool)
+    await db.flush()
+    await spool_event.record_created(db, spool)
     if not commit:
         await db.flush()
         return spool
@@ -1102,6 +1104,7 @@ async def update(
     """Update the fields of a spool object."""
     spool = await get_by_id(db, spool_id)
     previous_weight = _remaining_weight(spool)
+    before = spool_event.snapshot(spool)
     for k, v in data.items():
         if k == "filament_id":
             spool.filament = await filament.get_by_id(db, v)
@@ -1131,6 +1134,7 @@ async def update(
     # explicit archived in the same request has the last word.
     if "archived" not in data and ("used_weight" in data or "remaining_weight" in data):
         await _archive_if_emptied(db, spool, previous_weight)
+    await spool_event.record_changes(db, spool, before)
     await db.commit()
     await spool_changed(spool, EventType.UPDATED)
     return spool
@@ -1143,6 +1147,7 @@ async def delete(db: AsyncSession, spool_id: int) -> None:
     from spoolman.database import stocktake  # noqa: PLC0415
 
     await stocktake.detach_spool(db, spool_id)
+    await spool_event.detach_spool(db, spool)
     await db.delete(spool)
     # Commit before notifying so the deletion is durable and visible to subsequent
     # requests; post-commit notification must be the last, infallible step.
@@ -1190,7 +1195,18 @@ async def _archive_if_used_up(db: AsyncSession, spool: models.Spool, weight: flo
         await _archive_if_emptied(db, spool, remaining + weight)
 
 
-async def use_weight(db: AsyncSession, spool_id: int, weight: float) -> models.Spool:
+async def _used_weight(db: AsyncSession, spool_id: int) -> float | None:
+    """Read a spool's used weight without loading it, for the history's before-value."""
+    return await db.scalar(sqlalchemy.select(models.Spool.used_weight).where(models.Spool.id == spool_id))
+
+
+async def use_weight(
+    db: AsyncSession,
+    spool_id: int,
+    weight: float,
+    *,
+    measured_gross: float | None = None,
+) -> models.Spool:
     """Consume filament from a spool by weight.
 
     Increases the used_weight attribute of the spool.
@@ -1200,19 +1216,37 @@ async def use_weight(db: AsyncSession, spool_id: int, weight: float) -> models.S
         db (AsyncSession): Database session
         spool_id (int): Spool ID
         weight (float): Filament weight to consume, in grams
+        measured_gross (float | None): The scale reading this consumption was derived from,
+            when it comes from PUT /measure; recorded in the history.
 
     Returns:
         models.Spool: Updated spool object
 
     """
+    used_before = await _used_weight(db, spool_id)
     await use_weight_safe(db, spool_id, weight)
 
     spool = await get_by_id(db, spool_id)
+    was_archived = bool(spool.archived)
+    remaining_after = _remaining_weight(spool)
+    remaining_before = (
+        None if remaining_after is None or used_before is None else remaining_after + (spool.used_weight - used_before)
+    )
 
     if spool.first_used is None:
         spool.first_used = datetime.utcnow().replace(microsecond=0)
     spool.last_used = datetime.utcnow().replace(microsecond=0)
     await _archive_if_used_up(db, spool, weight)
+
+    await spool_event.record_consumption(
+        db,
+        spool,
+        before=remaining_before,
+        after=remaining_after,
+        measured_gross=measured_gross,
+    )
+    if spool.archived and not was_archived:
+        await spool_event.record(db, spool, spool_event.ARCHIVED, spool_event.LIFECYCLE)
 
     await db.commit()
     await spool_changed(spool, EventType.UPDATED)
@@ -1251,19 +1285,7 @@ async def use_length(db: AsyncSession, spool_id: int, length: float) -> models.S
         diameter=filament_info[0],
         density=filament_info[1],
     )
-    await use_weight_safe(db, spool_id, weight)
-
-    # Get spool with new weight and update first_used and last_used
-    spool = await get_by_id(db, spool_id)
-
-    if spool.first_used is None:
-        spool.first_used = datetime.utcnow().replace(microsecond=0)
-    spool.last_used = datetime.utcnow().replace(microsecond=0)
-    await _archive_if_used_up(db, spool, weight)
-
-    await db.commit()
-    await spool_changed(spool, EventType.UPDATED)
-    return spool
+    return await use_weight(db, spool_id, weight)
 
 
 async def measure(db: AsyncSession, spool_id: int, weight: float) -> models.Spool:
@@ -1350,7 +1372,7 @@ async def measure(db: AsyncSession, spool_id: int, weight: float) -> models.Spoo
     if (initial_gross_weight - weight_to_use) < spool_weight:
         weight_to_use = current_use - spool_weight
 
-    return await use_weight(db, spool_id, weight_to_use)
+    return await use_weight(db, spool_id, weight_to_use, measured_gross=weight)
 
 
 async def find_locations(
@@ -1393,9 +1415,11 @@ async def spool_changed(spool: models.Spool, typ: EventType) -> None:
 async def reset_initial_weight(db: AsyncSession, spool_id: int, weight: float) -> models.Spool:
     """Reset inital weight to new weight and used_weight to 0."""
     spool = await get_by_id(db, spool_id)
+    before = _remaining_weight(spool)
 
     spool.initial_weight = weight
     spool.used_weight = 0
+    await spool_event.record_refill(db, spool, before=before, after=_remaining_weight(spool))
     await db.commit()
     await spool_changed(spool, EventType.UPDATED)
     return spool
@@ -1408,11 +1432,51 @@ async def rename_location(
     new_name: str,
 ) -> None:
     """Rename all spools with the current location name to the new name."""
+    await _record_location_rename(db, current_name, new_name)
     await db.execute(
         sqlalchemy.update(models.Spool).where(models.Spool.location == current_name).values(location=new_name),
     )
     await db_location.rename(db, current_name, new_name)
     await db.commit()
+
+
+async def _record_location_rename(db: AsyncSession, current_name: str, new_name: str) -> None:
+    """Record a location rename in the history of every spool in it. Does not commit."""
+    if current_name == new_name:
+        return
+    ids = (await db.execute(sqlalchemy.select(models.Spool.id).where(models.Spool.location == current_name))).scalars()
+    await spool_event.record_bulk_field_change(
+        db,
+        list(ids),
+        event_type=spool_event.LOCATION_CHANGED,
+        category=spool_event.MOVEMENT,
+        field="location",
+        old=current_name,
+        new=new_name,
+    )
+
+
+async def _record_field_rename(db: AsyncSession, key: str, value: str, new_value: str) -> None:
+    """Record an extra field value rename in the history of every spool holding it. Does not commit."""
+    if value == new_value:
+        return
+    ids = (
+        await db.execute(
+            sqlalchemy.select(models.SpoolField.spool_id).where(
+                models.SpoolField.key == key,
+                extra_field_value_text(models.SpoolField.value) == value,
+            ),
+        )
+    ).scalars()
+    await spool_event.record_bulk_field_change(
+        db,
+        list(ids),
+        event_type=spool_event.EXTRA_CHANGED,
+        category=spool_event.MASTER_DATA,
+        field=key,
+        old=value,
+        new=new_value,
+    )
 
 
 async def _set_fields_where(db: AsyncSession, key: str, value: str, new_values: dict[str, str | None]) -> None:
@@ -1471,6 +1535,7 @@ async def rename_field_value(
     if field == "location":
         if len(new_value) > LOCATION_MAX_LENGTH:
             raise ValueError(f"A location can be at most {LOCATION_MAX_LENGTH} characters.")
+        await _record_location_rename(db, value, new_value)
         stmt = sqlalchemy.update(models.Spool).where(models.Spool.location == value).values(location=new_value)
         await db_location.rename(db, value, new_value)
     elif field.startswith(EXTRA_FIELD_PREFIX):
@@ -1478,6 +1543,7 @@ async def rename_field_value(
         encoded = json.dumps(new_value, ensure_ascii=False)
         # The fields linked to this one follow. What they take over depends on the new value
         # alone, so it is worked out once for all the spools.
+        await _record_field_rename(db, field_key, value, new_value)
         linked = await with_linked_fields(db, EntityType.spool, {field_key: encoded})
         del linked[field_key]
         if linked:
