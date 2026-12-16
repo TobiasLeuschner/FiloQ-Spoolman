@@ -3,10 +3,12 @@
 
 	interface Props {
 		label?: string;
+		/** A shorter label for narrow layouts; the parent decides when to swap (see TopBar). */
+		shortLabel?: string;
 		size?: number;
 	}
 
-	let { label = 'FiloQ Spoolman', size = 22 }: Props = $props();
+	let { label = 'FiloQ Spoolman', shortLabel, size = 22 }: Props = $props();
 </script>
 
 <a
@@ -16,7 +18,8 @@
 	aria-label="FiloQ Spoolman home"
 >
 	<img class="mark" src={asset('/spoolman.svg')} alt="" width={size} height={size} />
-	{#if label}<span>{label}</span>{/if}
+	{#if label}<span class="long">{label}</span>{/if}
+	{#if shortLabel}<span class="short">{shortLabel}</span>{/if}
 </a>
 
 <style>
@@ -30,6 +33,9 @@
 	}
 	.logo:hover span {
 		color: var(--accent-soft);
+	}
+	.short {
+		display: none;
 	}
 	.mark {
 		flex: none;

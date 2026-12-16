@@ -51,7 +51,7 @@
 
 <header class="topbar">
 	<div class="row primary" class:searching={searchOpen}>
-		<Logo />
+		<Logo shortLabel="FiloQ" />
 		<div class="nav-desktop"><NavTabs /></div>
 		<div class="spacer"></div>
 		<button
@@ -178,7 +178,7 @@
 		line-height: 16px;
 		text-align: center;
 	}
-	@media (max-width: 1060px) {
+	@media (max-width: 1280px) {
 		.bell {
 			width: 44px;
 			height: 44px;
@@ -246,10 +246,10 @@
 		display: none;
 	}
 
-	/* Wider than the app's 860px phone breakpoint on purpose: below about 1060px the
+	/* Wider than the app's 860px phone breakpoint on purpose: below about 1280px the
 	   tabs, search, scan, add and account controls no longer fit on one row, so the
 	   tabs drop to their own row a little before the rest of the layout goes mobile. */
-	@media (max-width: 1060px) {
+	@media (max-width: 1280px) {
 		.nav-desktop,
 		.search-desktop,
 		.add-desktop {
@@ -396,15 +396,18 @@
 
 	/* Phones: five 44px buttons, the account link and sign-out do not fit next to the
 	   wordmark, and a single overflowing control makes the whole page scroll sideways.
-	   The logo keeps its mark, the gaps tighten, and signing out moves to the account
+	   The logo shortens to "FiloQ", the gaps tighten, and signing out moves to the account
 	   page, which the account icon still opens. */
 	@media (max-width: 480px) {
 		.row.primary {
 			gap: 8px;
 			padding: 0 12px;
 		}
-		.row.primary :global(.logo span) {
+		.row.primary :global(.logo .long) {
 			display: none;
+		}
+		.row.primary :global(.logo .short) {
+			display: inline;
 		}
 		.account {
 			margin-left: 0;
@@ -415,6 +418,12 @@
 			height: 44px;
 		}
 		.signout {
+			display: none;
+		}
+	}
+	/* The smallest phones have no room even for the short name; the mark stays. */
+	@media (max-width: 374px) {
+		.row.primary :global(.logo .short) {
 			display: none;
 		}
 	}

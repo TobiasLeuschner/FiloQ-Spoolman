@@ -205,10 +205,10 @@ test("screenshot: filament print picker", async ({ page }) => {
 // sign-in on, so the top bar carries its full set of controls (bell, account, sign-out).
 // One control too wide for a phone makes the whole page scroll sideways, which a
 // screenshot cut to the viewport does not show.
-test("no page scrolls sideways on a phone", async ({ page }) => {
+test("no page scrolls sideways, on a phone or a small laptop", async ({ page }) => {
   await signIn(page);
   const paths = [...PAGES.map((p) => p.path), "/statistics", "/notifications", "/data", "/backups"];
-  for (const width of [320, 390]) {
+  for (const width of [320, 390, 1100]) {
     await page.setViewportSize({ width, height: 800 });
     for (const path of paths) {
       await gotoSettled(page, path);
