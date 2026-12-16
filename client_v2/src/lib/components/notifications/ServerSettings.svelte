@@ -29,6 +29,23 @@
 		}
 	})();
 
+	// The zones grouped by region ("Europe/Berlin" under Europe, shown as "Berlin"), so
+	// the list of some four hundred stays findable. UTC sits on its own at the top, and a
+	// saved zone this browser does not know is kept as an option rather than dropped.
+	const zoneGroups = $derived.by(() => {
+		const known = new Set(zones);
+		const list = timeZone && timeZone !== 'UTC' && !known.has(timeZone) ? [...zones, timeZone] : zones;
+		const groups: Record<string, { value: string; label: string }[]> = {};
+		for (const zone of list) {
+			if (zone === 'UTC') continue;
+			const slash = zone.indexOf('/');
+			const region = slash > 0 ? zone.slice(0, slash) : zone;
+			const label = (slash > 0 ? zone.slice(slash + 1) : zone).replaceAll('_', ' ').replaceAll('/', ' / ');
+			(groups[region] ??= []).push({ value: zone, label });
+		}
+		return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b));
+	});
+
 	$effect(() => {
 		const ctl = new AbortController();
 		Promise.all([getSettings(ctl.signal), api.events(ctl.signal)])
@@ -117,15 +134,14 @@
 		</label>
 		<label class="field">
 			<span class="field-label">{m['notifications.server.timeZone']()}</span>
-			<input
-				class="ctl"
-				list="nz-zones"
-				bind:value={timeZone}
-				onchange={() => save('notification_time_zone', timeZone.trim() || 'UTC')}
-			/>
-			<datalist id="nz-zones"
-				>{#each zones as z (z)}<option value={z}></option>{/each}</datalist
-			>
+			<select class="ctl" bind:value={timeZone} onchange={() => save('notification_time_zone', timeZone)}>
+				<option value="UTC">UTC</option>
+				{#each zoneGroups as [region, items] (region)}
+					<optgroup label={region}>
+						{#each items as z (z.value)}<option value={z.value}>{z.label}</option>{/each}
+					</optgroup>
+				{/each}
+			</select>
 		</label>
 		<label class="field">
 			<span class="field-label">{m['notifications.server.lowThreshold']()}</span>
