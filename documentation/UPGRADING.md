@@ -1,4 +1,4 @@
-# Upgrading to the ecosystem extensions
+# Upgrading to 0.32.0 (the ecosystem extensions)
 
 The upgrade is a normal image update. On start, the database migrations run and add new tables;
 **no existing table, column or id is changed**, so the upgrade cannot lose data. A backup of the
