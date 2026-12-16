@@ -1209,8 +1209,17 @@ async def _archive_if_used_up(db: AsyncSession, spool: models.Spool, weight: flo
 
 
 async def _used_weight(db: AsyncSession, spool_id: int) -> float | None:
-    """Read a spool's used weight without loading it, for the history's before-value."""
-    return await db.scalar(sqlalchemy.select(models.Spool.used_weight).where(models.Spool.id == spool_id))
+    """Read a spool's used weight without loading it, for the history's before-value.
+
+    A locking read: it takes the row lock the update right after it needs anyway, so
+    concurrent consumption of the same spool queues here instead of failing. A plain read
+    would make the following update stale on MariaDB 11.6 and later, whose snapshot
+    isolation refuses it with error 1020 ("Record has changed since last read"). SQLite
+    has no FOR UPDATE and drops it; it serialises writers anyway.
+    """
+    return await db.scalar(
+        sqlalchemy.select(models.Spool.used_weight).where(models.Spool.id == spool_id).with_for_update(),
+    )
 
 
 async def use_weight(
