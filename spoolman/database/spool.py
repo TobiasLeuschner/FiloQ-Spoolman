@@ -1101,8 +1101,13 @@ async def update(
     db: AsyncSession,
     spool_id: int,
     data: dict,
+    commit: bool = True,
 ) -> models.Spool:
-    """Update the fields of a spool object."""
+    """Update the fields of a spool object.
+
+    commit=False flushes instead of committing and skips the changed event, for a caller that
+    batches many writes into one transaction (imports, bulk edits) and notifies itself.
+    """
     spool = await get_by_id(db, spool_id)
     previous_weight = _remaining_weight(spool)
     before = spool_event.snapshot(spool)
@@ -1136,13 +1141,16 @@ async def update(
     if "archived" not in data and ("used_weight" in data or "remaining_weight" in data):
         await _archive_if_emptied(db, spool, previous_weight)
     await spool_event.record_changes(db, spool, before)
+    if not commit:
+        await db.flush()
+        return spool
     await db.commit()
     await spool_changed(spool, EventType.UPDATED)
     return spool
 
 
-async def delete(db: AsyncSession, spool_id: int) -> None:
-    """Delete a spool object."""
+async def delete(db: AsyncSession, spool_id: int, *, commit: bool = True) -> models.Spool:
+    """Delete a spool object. commit=False: see update()."""
     spool = await get_by_id(db, spool_id)
     # Imported here: the stocktake module imports this one.
     from spoolman.database import stocktake  # noqa: PLC0415
@@ -1150,10 +1158,14 @@ async def delete(db: AsyncSession, spool_id: int) -> None:
     await stocktake.detach_spool(db, spool_id)
     await spool_event.detach_spool(db, spool)
     await db.delete(spool)
+    if not commit:
+        await db.flush()
+        return spool
     # Commit before notifying so the deletion is durable and visible to subsequent
     # requests; post-commit notification must be the last, infallible step.
     await db.commit()
     await spool_changed(spool, EventType.DELETED)
+    return spool
 
 
 async def clear_extra_field(db: AsyncSession, key: str) -> None:

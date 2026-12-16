@@ -133,3 +133,7 @@ register_setting("weight_deviation_tolerance", SettingType.NUMBER, json.dumps(20
 # Set by the server after its first evaluation, which records the conditions that already hold
 # without sending them to any channel.
 register_setting("notifications_baseline_done", SettingType.BOOLEAN, json.dumps(obj=False))
+
+# Saved column mappings of the CSV import, by name: {"name": {"entity": ..., "mapping": {...},
+# "options": {...}}}. No credentials.
+register_setting("import_templates", SettingType.OBJECT, json.dumps({}))

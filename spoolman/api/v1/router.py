@@ -24,11 +24,13 @@ from . import (
     apikey,
     audit,
     auth,
+    bulk,
     export,
     externaldb,
     field,
     filament,
     history,
+    importer,
     migration,
     models,
     notification,
@@ -193,6 +195,8 @@ app.include_router(spool.router)
 app.include_router(history.router)
 app.include_router(stats.router)
 app.include_router(notification.router)
+app.include_router(importer.router)
+app.include_router(bulk.router)
 app.include_router(vendor.router)
 app.include_router(setting.router)
 app.include_router(field.router)

@@ -205,6 +205,7 @@ async def link_filament(
     filament_id: int,
     uid: str,
     tag_format: str | None = None,
+    commit: bool = True,
 ) -> models.Tag:
     """Link a physical tag to a filament. Same rules as `link_spool`, across both kinds.
 
@@ -216,7 +217,7 @@ async def link_filament(
     """
     uid = normalize_uid(uid)
     tag_format = normalize_format(tag_format)
-    return await _link(db, await filament.get_by_id(db, filament_id), uid, tag_format)
+    return await _link(db, await filament.get_by_id(db, filament_id), uid, tag_format, commit=commit)
 
 
 async def unlink_spool(*, db: AsyncSession, spool_id: int, uid: str) -> None:

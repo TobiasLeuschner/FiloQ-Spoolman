@@ -45,6 +45,11 @@ FEATURES: Final[dict[str, int]] = {
     # /notification/preferences, /notification/thresholds; channels for administrators.
     "notifications": 1,
     "notification_channels": 1,
+    # CSV import with preview, journal and revert: /import. Bulk changes: /bulk/spool,
+    # /bulk/filament. Exports take ids and a delimiter: /export/spools?ids=1,2&delimiter=semicolon.
+    "csv_import": 1,
+    "bulk_edit": 1,
+    "export_selection": 1,
     # Request conventions.
     "idempotency_keys": 1,
     "change_source_headers": 1,

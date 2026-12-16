@@ -610,3 +610,42 @@ class NotificationPreference(Base):
     user_id: Mapped[int] = mapped_column(primary_key=True)
     muted_events: Mapped[str] = mapped_column(Text(), comment="JSON array of event types the user does not see.")
     updated: Mapped[datetime] = mapped_column()
+
+
+class ImportBatch(Base):
+    """One executed CSV import, kept so it can be reviewed and reverted.
+
+    `batch_key` is the batch id its spool history events carry. `event_mark` is the highest
+    spool history event id right after the import: a spool with a later event was changed
+    since, and the import can then no longer be reverted without losing that change.
+    """
+
+    __tablename__ = "import_batch"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    created: Mapped[datetime] = mapped_column(index=True)
+    entity: Mapped[str] = mapped_column(String(16), comment="vendor, filament, spool or location.")
+    filename: Mapped[str | None] = mapped_column(String(256))
+    batch_key: Mapped[str] = mapped_column(String(32), index=True)
+    actor_user_id: Mapped[int | None] = mapped_column()
+    actor_name: Mapped[str | None] = mapped_column(String(128))
+    options: Mapped[str] = mapped_column(Text(), comment="JSON: the options and the column mapping used.")
+    summary: Mapped[str] = mapped_column(Text(), comment="JSON: counts by action and entity.")
+    event_mark: Mapped[int | None] = mapped_column()
+    status: Mapped[str] = mapped_column(String(16), comment="applied or reverted.")
+    reverted: Mapped[datetime | None] = mapped_column()
+
+
+class ImportItem(Base):
+    """One object an import created or changed, with what is needed to undo it."""
+
+    __tablename__ = "import_item"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id", ondelete="CASCADE"), index=True)
+    entity: Mapped[str] = mapped_column(String(16))
+    entity_key: Mapped[str] = mapped_column(String(64), comment="The id, or the name of a location.")
+    action: Mapped[str] = mapped_column(String(16), comment="created or updated.")
+    line: Mapped[int | None] = mapped_column(comment="The CSV line, for created and updated rows.")
+    before: Mapped[str | None] = mapped_column(Text(), comment="JSON: changed fields before the import.")
+    after: Mapped[str | None] = mapped_column(Text(), comment="JSON: the same fields after the import.")

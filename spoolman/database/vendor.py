@@ -127,8 +127,9 @@ async def update(
     db: AsyncSession,
     vendor_id: int,
     data: dict,
+    commit: bool = True,
 ) -> models.Vendor:
-    """Update the fields of a vendor object."""
+    """Update the fields of a vendor object. commit=False: see filament.update()."""
     vendor = await get_by_id(db, vendor_id)
     for k, v in data.items():
         if k == "extra":
@@ -142,6 +143,9 @@ async def update(
             vendor.extra.extend([models.VendorField(key=k, value=v) for k, v in values.items() if v is not None])
         else:
             setattr(vendor, k, v)
+    if not commit:
+        await db.flush()
+        return vendor
     await db.commit()
     await vendor_changed(vendor, EventType.UPDATED)
     return vendor

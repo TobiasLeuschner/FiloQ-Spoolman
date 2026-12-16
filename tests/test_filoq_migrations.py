@@ -25,6 +25,8 @@ NEW_TABLES = (
     "notification_delivery",
     "notification_threshold",
     "notification_preference",
+    "import_batch",
+    "import_item",
 )
 
 

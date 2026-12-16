@@ -197,8 +197,13 @@ async def update(
     db: AsyncSession,
     filament_id: int,
     data: dict,
+    commit: bool = True,
 ) -> models.Filament:
-    """Update the fields of a filament object."""
+    """Update the fields of a filament object.
+
+    commit=False flushes instead of committing and skips the changed events, for a caller that
+    batches many writes into one transaction (imports, bulk edits) and notifies itself.
+    """
     filament = await get_by_id(db, filament_id)
     for k, v in data.items():
         if k == "vendor_id":
@@ -219,6 +224,9 @@ async def update(
             filament.multi_color_direction = v.value if v is not None else None
         else:
             setattr(filament, k, v)
+    if not commit:
+        await db.flush()
+        return filament
     await db.commit()
     # A spool's response embeds its filament and carries values derived from it
     # (remaining_length, and the initial_weight/price fall-backs), so this edit changed
