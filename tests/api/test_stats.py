@@ -122,6 +122,22 @@ async def test_consumption_by_month_and_material(api: httpx.AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_least_used_leaves_out_the_most_used(api: httpx.AsyncClient):
+    pla = await _filament(api, "PLA")
+    petg = await _filament(api, "PETG")
+    abs_ = await _filament(api, "ABS")
+    used = await _spool(api, pla)
+    await _spool(api, petg)
+    await _spool(api, abs_)
+    await api.put(f"/spool/{used['id']}/use", json={"use_weight": 5})
+
+    data = (await api.get("/stats/consumption")).json()
+    assert [f["filament_id"] for f in data["top_filaments"]] == [pla["id"]]
+    least = [f["filament_id"] for f in data["least_used_filaments"]]
+    assert sorted(least) == sorted([petg["id"], abs_["id"]])
+
+
+@pytest.mark.asyncio
 async def test_amounts_in_different_currencies_are_not_added(api: httpx.AsyncClient):
     pla = await _filament(api, "PLA")
     spool = await _spool(api, pla)

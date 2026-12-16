@@ -563,11 +563,13 @@ async def consumption(
         if fid in filaments
     ]
     # Least used: filaments that are in stock, including those not used at all in the range.
+    # One already listed as most used is left out, so no filament shows up in both lists.
+    in_top = {entry["filament_id"] for entry in top}
     in_stock = {s.filament.id for s in await spool_rows(db, filaments) if not s.archived and s.filament is not None}
     least = sorted(
         (
             {"filament_id": fid, "label": filaments[fid].label, **by_filament.get(fid, Bucket()).as_dict()}
-            for fid in in_stock
+            for fid in in_stock - in_top
             if filters.matches_filament(filaments[fid])
         ),
         key=lambda item: (item["consumed"], item["label"]),

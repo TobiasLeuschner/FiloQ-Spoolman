@@ -5,5 +5,7 @@ This file collects what is not released yet.
 
 ## Unreleased
 
-Nothing yet. The spool history, statistics, notifications, CSV import, bulk edits and backups were
-released in [v0.32.0](https://github.com/TobiasLeuschner/FiloQ-Spoolman/releases/tag/v0.32.0).
+### Fixed
+
+- Statistics: a filament listed under *Most used filaments* no longer shows up under *Least used
+  filaments in stock* as well ([#11](https://github.com/TobiasLeuschner/FiloQ-Spoolman/issues/11)).

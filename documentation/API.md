@@ -183,7 +183,7 @@ time zone).
 | Endpoint | Level | |
 | --- | --- | --- |
 | `GET /stats/inventory` | read | Spools, weights, stock value, purchase cost, average price per kg, nearly empty / used up / unused. |
-| `GET /stats/consumption` | read | Consumption and value per period, `group_by=material\|vendor\|color\|printer\|location\|filament\|source`, top and least used filaments, `compare=true` adds the period before. |
+| `GET /stats/consumption` | read | Consumption and value per period, `group_by=material\|vendor\|color\|printer\|location\|filament\|source`, top and least used filaments (a filament in the top list is not repeated in the least used one), `compare=true` adds the period before. |
 | `GET /stats/stock` | read | Remaining weight and value per period, worked back from today through the history; `null` before the history started. |
 | `GET /stats/spool-values` | read | Value of each spool. |
 | `GET /stats/export` | read | CSV of `report=consumption\|groups\|stock\|spool-values\|inventory`. |
