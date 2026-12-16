@@ -27,6 +27,7 @@ from spoolman.database import stocktake as stocktake_db
 from spoolman.database import tag as tag_db
 from spoolman.database.database import get_db_session
 from spoolman.exceptions import ItemCreateError, ItemNotFoundError
+from spoolman.export import escape_csv_value
 
 logger = logging.getLogger(__name__)
 
@@ -459,8 +460,10 @@ async def export_csv(db: Annotated[AsyncSession, Depends(get_db_session)], stock
         ],
     )
     for item in stocktake.items or []:
+        # Notes, locations and names are typed by users: neutralise what a spreadsheet would run.
         writer.writerow(
-            [
+            escape_csv_value(value)
+            for value in [
                 item.id,
                 item.spool_id,
                 item.spool_label,
@@ -480,7 +483,7 @@ async def export_csv(db: Annotated[AsyncSession, Depends(get_db_session)], stock
                 item.counted.isoformat() if item.counted else None,
                 item.counted_by,
                 " ".join(item.applied),
-            ],
+            ]
         )
     filename = f"stocktake-{stocktake.id}-{stocktake.created:%Y-%m-%d}.csv"
     return Response(
