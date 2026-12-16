@@ -1,6 +1,6 @@
 [project]
 name = "spoolman"
-version = "0.31.2"
+version = "0.32.0"
 description = "A web service that keeps track of 3D printing spools."
 license = "MIT"
 readme = "README.md"
