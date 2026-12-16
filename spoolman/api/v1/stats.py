@@ -92,7 +92,9 @@ class ConsumptionStats(ConsumptionBucket):
     series: list[SeriesPoint]
     groups: list[GroupEntry]
     top_filaments: list[FilamentEntry]
-    least_used_filaments: list[FilamentEntry] = Field(description="Filaments in stock, least used first.")
+    least_used_filaments: list[FilamentEntry] = Field(
+        description="Filaments in stock, least used first, without those already in top_filaments.",
+    )
     previous: PreviousPeriod | None = Field(None, description="The period of the same length before, if compare.")
     data_quality: DataQuality
 
