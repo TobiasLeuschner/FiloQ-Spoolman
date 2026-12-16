@@ -229,6 +229,19 @@
 				</Card>
 			{/if}
 		</div>
+
+		<!-- Outside the inert block: bulk edits and exports are open to the edit level, and the
+		     pages say themselves which parts need more. -->
+		{#if auth.canEdit || !auth.enabled}
+			<div class="sec-label">{m['settings.data.tab']()}</div>
+			<div class="subtitle sub2">{m['settings.data.desc']()}</div>
+			<Card divided>
+				<a class="migrate-link" href={resolve('/data')}>
+					{m['settings.data.link']()}
+					<ArrowRight size={14} />
+				</a>
+			</Card>
+		{/if}
 	</div>
 </div>
 
