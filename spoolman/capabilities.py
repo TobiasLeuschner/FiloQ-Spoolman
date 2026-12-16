@@ -50,6 +50,8 @@ FEATURES: Final[dict[str, int]] = {
     "csv_import": 1,
     "bulk_edit": 1,
     "export_selection": 1,
+    # Backups and restore (administrators): /backups. Version 1 is the .fqbak format 1.
+    "backups": 1,
     # Request conventions.
     "idempotency_keys": 1,
     "change_source_headers": 1,

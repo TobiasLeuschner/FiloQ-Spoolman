@@ -27,6 +27,8 @@ NEW_TABLES = (
     "notification_preference",
     "import_batch",
     "import_item",
+    "backup_record",
+    "backup_config",
 )
 
 

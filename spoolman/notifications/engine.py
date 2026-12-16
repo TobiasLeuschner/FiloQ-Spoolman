@@ -747,6 +747,10 @@ async def _with_session(work, *args: Any) -> Any:  # noqa: ANN001, ANN401
 
 async def tick() -> None:
     """Evaluate when asked to or when it is time, then deliver. Runs every few seconds."""
+    from spoolman import maintenance  # noqa: PLC0415
+
+    if maintenance.active():
+        return
     try:
         requested = trigger.take()
         if requested or _last_evaluation is None or _now() - _last_evaluation >= EVALUATE_EVERY:

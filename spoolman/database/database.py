@@ -268,6 +268,13 @@ def setup_db(connection_url: URL) -> None:
     __db.connect()
 
 
+def get_database() -> Database:
+    """Get the database wrapper. Raises RuntimeError before setup."""
+    if __db is None:
+        raise RuntimeError("DB is not setup.")
+    return __db
+
+
 def get_engine() -> AsyncEngine:
     """Get the connected engine.
 

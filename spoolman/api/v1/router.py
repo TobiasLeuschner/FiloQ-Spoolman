@@ -18,12 +18,14 @@ from spoolman.context import ChangeContextMiddleware
 from spoolman.database.database import backup_global_db
 from spoolman.exceptions import AuthenticationRequiredError, ItemNotFoundError, PermissionDeniedError
 from spoolman.externaldb import get_external_db_name
+from spoolman.maintenance import MaintenanceMiddleware
 from spoolman.ws import websocket_manager
 
 from . import (
     apikey,
     audit,
     auth,
+    backups,
     bulk,
     export,
     externaldb,
@@ -65,6 +67,8 @@ app = FastAPI(
 
 # Records who makes each change and where it comes from, for the spool history.
 app.add_middleware(ChangeContextMiddleware)
+# Outermost: during a restore nothing else reaches the routes.
+app.add_middleware(MaintenanceMiddleware)
 
 
 @app.exception_handler(ItemNotFoundError)
@@ -197,6 +201,7 @@ app.include_router(stats.router)
 app.include_router(notification.router)
 app.include_router(importer.router)
 app.include_router(bulk.router)
+app.include_router(backups.router)
 app.include_router(vendor.router)
 app.include_router(setting.router)
 app.include_router(field.router)

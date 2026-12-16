@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import ForeignKey, Index, Integer, String, Text
+from sqlalchemy import BigInteger, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.ext.asyncio import AsyncAttrs
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -649,3 +649,41 @@ class ImportItem(Base):
     line: Mapped[int | None] = mapped_column(comment="The CSV line, for created and updated rows.")
     before: Mapped[str | None] = mapped_column(Text(), comment="JSON: changed fields before the import.")
     after: Mapped[str | None] = mapped_column(Text(), comment="JSON: the same fields after the import.")
+
+
+class BackupRecord(Base):
+    """One backup archive (spoolman.backup): made here, uploaded, or taken before a restore.
+
+    Neither this table nor backup_config is part of a backup, and a restore leaves both alone:
+    they describe this instance's backups, not its data, so restoring an older backup does not
+    forget the newer ones.
+    """
+
+    __tablename__ = "backup_record"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    created: Mapped[datetime] = mapped_column(index=True)
+    kind: Mapped[str] = mapped_column(String(16), comment="manual, scheduled, pre_restore or uploaded.")
+    status: Mapped[str] = mapped_column(String(16), comment="running, success or failed.")
+    filename: Mapped[str | None] = mapped_column(String(128))
+    size: Mapped[int | None] = mapped_column(BigInteger)
+    sha256: Mapped[str | None] = mapped_column(String(64))
+    encrypted: Mapped[bool] = mapped_column()
+    app_version: Mapped[str | None] = mapped_column(String(32))
+    schema_revision: Mapped[str | None] = mapped_column(String(32))
+    counts: Mapped[str | None] = mapped_column(Text(), comment="JSON: rows per table.")
+    targets: Mapped[str | None] = mapped_column(Text(), comment="JSON: target name to 'ok' or the error.")
+    error: Mapped[str | None] = mapped_column(String(1024))
+    note: Mapped[str | None] = mapped_column(String(256))
+    local: Mapped[bool] = mapped_column(comment="Whether the file is in the local backup folder.")
+
+
+class BackupConfig(Base):
+    """The backup schedule, retention and targets. One row, id 1. Credentials encrypted."""
+
+    __tablename__ = "backup_config"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    config: Mapped[str] = mapped_column(Text(), comment="JSON, no secrets.")
+    secret: Mapped[str | None] = mapped_column(Text(), comment="Encrypted JSON: passphrase and target credentials.")
+    updated: Mapped[datetime] = mapped_column()
