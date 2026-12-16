@@ -76,6 +76,30 @@ GATED_ROUTES: list[tuple[str, str, str]] = [
     ("POST", "/auth/apikey", "read"),
     ("POST", "/auth/apikey/1/revoke", "read"),
     ("DELETE", "/auth/apikey/1", "read"),
+    # FiloQ Spoolman extensions. The feature list, the backup status (so a client can
+    # tell a restore is running), spool history, statistics and one's own
+    # notifications are browsing, and so is marking one's own notifications read.
+    ("GET", "/capabilities", "read"),
+    ("GET", "/backups/status", "read"),
+    ("GET", "/history", "read"),
+    ("GET", "/history/export", "read"),
+    ("GET", "/spool/1/history", "read"),
+    ("GET", "/spool/1/history/export", "read"),
+    ("GET", "/spool/1/history/summary", "read"),
+    ("GET", "/stats/consumption", "read"),
+    ("GET", "/stats/export", "read"),
+    ("GET", "/stats/inventory", "read"),
+    ("GET", "/stats/spool-values", "read"),
+    ("GET", "/stats/stock", "read"),
+    ("GET", "/notification", "read"),
+    ("GET", "/notification/events", "read"),
+    ("GET", "/notification/preferences", "read"),
+    ("GET", "/notification/summary", "read"),
+    ("GET", "/notification/thresholds", "read"),
+    ("PUT", "/notification/preferences", "read"),
+    ("POST", "/notification/read-all", "read"),
+    ("POST", "/notification/1/read", "read"),
+    ("POST", "/notification/1/unread", "read"),
     # -- edit -------------------------------------------------------------------
     ("PATCH", "/filament/1", "edit"),
     ("PATCH", "/spool/1", "edit"),
@@ -100,6 +124,15 @@ GATED_ROUTES: list[tuple[str, str, str]] = [
     ("DELETE", "/stocktake/1/item/1/count", "edit"),
     ("POST", "/stocktake/1/finish", "edit"),
     ("POST", "/stocktake/1/cancel", "edit"),
+    # FiloQ Spoolman extensions: correcting or adding a history event, changing the
+    # low-stock thresholds and bulk edits change existing records. Bulk deletes check
+    # for manage inside the handler.
+    ("POST", "/spool/1/history", "edit"),
+    ("PATCH", "/history/1", "edit"),
+    ("PUT", "/notification/thresholds", "edit"),
+    ("DELETE", "/notification/thresholds/1", "edit"),
+    ("POST", "/bulk/spool", "edit"),
+    ("POST", "/bulk/filament", "edit"),
     # -- manage -----------------------------------------------------------------
     ("POST", "/filament", "manage"),
     ("POST", "/spool", "manage"),
@@ -137,6 +170,39 @@ GATED_ROUTES: list[tuple[str, str, str]] = [
     # makes the server fetch a URL of the caller's choosing: administrators only.
     ("POST", "/migration/preview", "manage"),
     ("POST", "/migration/run", "manage"),
+    # FiloQ Spoolman extensions. Notification channels hold webhook tokens and make the
+    # server send requests; imports fill and revert whole batches; the location export
+    # hands over a table. Backups are recorded as manage, which the level gate enforces;
+    # require_admin adds the administrator check, covered in the backend tests.
+    ("GET", "/export/locations?fmt=json", "manage"),
+    ("DELETE", "/notification/1", "manage"),
+    ("GET", "/notification/channels", "manage"),
+    ("POST", "/notification/channels", "manage"),
+    ("GET", "/notification/channels/1", "manage"),
+    ("PATCH", "/notification/channels/1", "manage"),
+    ("DELETE", "/notification/channels/1", "manage"),
+    ("POST", "/notification/channels/1/test", "manage"),
+    ("GET", "/notification/providers", "manage"),
+    ("POST", "/notification/evaluate", "manage"),
+    ("GET", "/import/targets", "manage"),
+    ("GET", "/import/template", "manage"),
+    ("POST", "/import/preview", "manage"),
+    ("POST", "/import", "manage"),
+    ("GET", "/import/batches", "manage"),
+    ("GET", "/import/batches/1", "manage"),
+    ("POST", "/import/batches/1/revert", "manage"),
+    ("GET", "/backups", "manage"),
+    ("POST", "/backups", "manage"),
+    ("GET", "/backups/config", "manage"),
+    ("PUT", "/backups/config", "manage"),
+    ("POST", "/backups/upload", "manage"),
+    ("DELETE", "/backups/1", "manage"),
+    ("GET", "/backups/1/download", "manage"),
+    ("POST", "/backups/1/inspect", "manage"),
+    ("POST", "/backups/1/restore", "manage"),
+    ("GET", "/backups/remote/local", "manage"),
+    ("POST", "/backups/remote/local/fetch", "manage"),
+    ("POST", "/backups/targets/local/test", "manage"),
 ]
 
 # The routes that must stay reachable with no credentials, mirroring PUBLIC_ROUTES in
@@ -188,6 +254,25 @@ def _template(path: str) -> str:
         "/stocktake/1/item/1/count": "/stocktake/{stocktake_id}/item/{item_id}/count",
         "/stocktake/1/finish": "/stocktake/{stocktake_id}/finish",
         "/stocktake/1/cancel": "/stocktake/{stocktake_id}/cancel",
+        "/spool/1/history": "/spool/{spool_id}/history",
+        "/spool/1/history/export": "/spool/{spool_id}/history/export",
+        "/spool/1/history/summary": "/spool/{spool_id}/history/summary",
+        "/history/1": "/history/{event_id}",
+        "/notification/1": "/notification/{notification_id}",
+        "/notification/1/read": "/notification/{notification_id}/read",
+        "/notification/1/unread": "/notification/{notification_id}/unread",
+        "/notification/thresholds/1": "/notification/thresholds/{threshold_id}",
+        "/notification/channels/1": "/notification/channels/{channel_id}",
+        "/notification/channels/1/test": "/notification/channels/{channel_id}/test",
+        "/import/batches/1": "/import/batches/{batch_id}",
+        "/import/batches/1/revert": "/import/batches/{batch_id}/revert",
+        "/backups/1": "/backups/{backup_id}",
+        "/backups/1/download": "/backups/{backup_id}/download",
+        "/backups/1/inspect": "/backups/{backup_id}/inspect",
+        "/backups/1/restore": "/backups/{backup_id}/restore",
+        "/backups/remote/local": "/backups/remote/{name}",
+        "/backups/remote/local/fetch": "/backups/remote/{name}/fetch",
+        "/backups/targets/local/test": "/backups/targets/{name}/test",
     }
     return replacements.get(path, path)
 
@@ -213,9 +298,11 @@ def test_every_gated_route_is_listed() -> None:
     user administration, two for the audit log. FiloQ Spoolman adds ten: location
     lookup, the reader list, the spool field rename, linking and unlinking NFC tags on
     spools and filaments, and reporting a scan, plus two for migrating from another
-    instance, eleven for stocktakes, and two for location ids.
+    instance, eleven for stocktakes, and two for location ids. The ecosystem extensions
+    add 56: capabilities, spool history, statistics, notifications and their channels
+    and thresholds, CSV import, bulk edits, the location export and backups.
     """
-    assert len(GATED_ROUTES) == 76
+    assert len(GATED_ROUTES) == 132
 
 
 @pytest.mark.parametrize(
