@@ -178,7 +178,7 @@
 		line-height: 16px;
 		text-align: center;
 	}
-	@media (max-width: 1280px) {
+	@media (max-width: 1270px) {
 		.bell {
 			width: 44px;
 			height: 44px;
@@ -246,10 +246,10 @@
 		display: none;
 	}
 
-	/* Wider than the app's 860px phone breakpoint on purpose: below about 1280px the
+	/* Wider than the app's 860px phone breakpoint on purpose: below about 1270px the
 	   tabs, search, scan, add and account controls no longer fit on one row, so the
 	   tabs drop to their own row a little before the rest of the layout goes mobile. */
-	@media (max-width: 1280px) {
+	@media (max-width: 1270px) {
 		.nav-desktop,
 		.search-desktop,
 		.add-desktop {
