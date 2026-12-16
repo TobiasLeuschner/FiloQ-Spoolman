@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import QueryParams
 
+from spoolman import idempotency
 from spoolman.api.v1.models import (
     Filament,
     Message,
@@ -775,9 +776,14 @@ async def notify(
     dependencies=[Depends(require_level(Level.MANAGE))],
 )
 async def create(  # noqa: ANN201
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     body: SpoolParameters,
 ):
+    return await idempotency.run(request, db, body, lambda: _create(db, body))
+
+
+async def _create(db: AsyncSession, body: "SpoolParameters"):  # noqa: ANN202
     if body.remaining_weight is not None and body.used_weight is not None:
         return JSONResponse(
             status_code=400,
@@ -968,10 +974,15 @@ async def unlink_tag(
     dependencies=[Depends(require_level(Level.EDIT))],
 )
 async def use(  # noqa: ANN201
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     spool_id: int,
     body: SpoolUseParameters,
 ):
+    return await idempotency.run(request, db, body, lambda: _use(db, spool_id, body))
+
+
+async def _use(db: AsyncSession, spool_id: int, body: "SpoolUseParameters"):  # noqa: ANN202
     if body.use_weight is not None and body.use_length is not None:
         return JSONResponse(
             status_code=400,
@@ -1005,10 +1016,15 @@ async def use(  # noqa: ANN201
     dependencies=[Depends(require_level(Level.EDIT))],
 )
 async def measure(  # noqa: ANN201
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     spool_id: int,
     body: SpoolMeasureParameters,
 ):
+    return await idempotency.run(request, db, body, lambda: _measure(db, spool_id, body))
+
+
+async def _measure(db: AsyncSession, spool_id: int, body: "SpoolMeasureParameters"):  # noqa: ANN202
     try:
         db_item = await spool.measure(db, spool_id, body.weight)
         return Spool.from_db(db_item)

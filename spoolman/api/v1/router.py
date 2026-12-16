@@ -10,10 +10,11 @@ from fastapi.responses import JSONResponse
 from starlette.requests import Request
 from starlette.responses import Response
 
-from spoolman import env, update_check
+from spoolman import capabilities, env, update_check
 from spoolman.auth.coverage import assert_routes_covered
 from spoolman.auth.dependencies import require_level, ws_authenticated
 from spoolman.auth.levels import Level
+from spoolman.context import ChangeContextMiddleware
 from spoolman.database.database import backup_global_db
 from spoolman.exceptions import AuthenticationRequiredError, ItemNotFoundError, PermissionDeniedError
 from spoolman.externaldb import get_external_db_name
@@ -55,6 +56,10 @@ app = FastAPI(
     endpoint that listens for changes to any data in the database.
     """,
 )
+
+
+# Records who makes each change and where it comes from, for the spool history.
+app.add_middleware(ChangeContextMiddleware)
 
 
 @app.exception_handler(ItemNotFoundError)
@@ -108,6 +113,26 @@ async def info() -> models.Info:
         build_date=env.get_build_date(),
         latest_version=update_check.latest_version,
         update_available=update_check.is_update_available(),
+        features=capabilities.feature_list(),
+    )
+
+
+@app.get(
+    "/capabilities",
+    name="Get server capabilities",
+    description=(
+        "FiloQ Spoolman: which optional features this server supports, with the version of each feature's API. "
+        "Original Spoolman answers 404. See documentation/API.md."
+    ),
+    dependencies=[Depends(require_level(Level.READ))],
+)
+async def get_capabilities() -> models.Capabilities:
+    """Return the supported features."""
+    return models.Capabilities(
+        server=capabilities.SERVER_NAME,
+        version=env.get_version(),
+        api_version=capabilities.CAPABILITIES_API_VERSION,
+        features=dict(capabilities.FEATURES),
     )
 
 

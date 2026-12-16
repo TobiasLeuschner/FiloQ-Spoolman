@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import ForeignKey, Index, Integer, String, Text
 from sqlalchemy.ext.asyncio import AsyncAttrs
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -427,3 +427,27 @@ class AuthCertificate(Base):
     subject_dn: Mapped[str] = mapped_column(String(512))
     created: Mapped[datetime] = mapped_column()
     last_used: Mapped[datetime | None] = mapped_column()
+
+
+class IdempotencyRecord(Base):
+    """The stored answer to a request sent with an ``Idempotency-Key`` header.
+
+    A client that does not know whether its request arrived (a phone losing its connection
+    mid-request, Moonraker retrying) sends it again with the same key and gets the first
+    answer back instead of booking the consumption twice. See spoolman.idempotency.
+
+    `status_code` is null while the first request is still running, which is what tells a
+    concurrent duplicate to back off rather than run as well.
+    """
+
+    __tablename__ = "idempotency_record"
+    __table_args__ = (Index("ix_idempotency_record_scope_key", "scope", "key", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    scope: Mapped[str] = mapped_column(String(64), comment="Whose key: user:<id>, apikey:<id> or anonymous.")
+    key: Mapped[str] = mapped_column(String(128))
+    endpoint: Mapped[str] = mapped_column(String(256), comment="Method and path the key was used with.")
+    request_hash: Mapped[str] = mapped_column(String(64), comment="SHA-256 of the request body.")
+    status_code: Mapped[int | None] = mapped_column()
+    response: Mapped[str | None] = mapped_column(Text())
+    created: Mapped[datetime] = mapped_column(index=True)

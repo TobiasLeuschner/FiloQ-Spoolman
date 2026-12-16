@@ -890,6 +890,29 @@ class Info(BaseModel):
         description="True if latest_version is newer than the running version.",
         examples=[False],
     )
+    features: list[str] | None = Field(
+        None,
+        description=(
+            "FiloQ Spoolman: the names of the optional features this server supports. Absent on original "
+            "Spoolman. See GET /capabilities for their versions."
+        ),
+        examples=[["spool_history", "statistics"]],
+    )
+
+
+class Capabilities(BaseModel):
+    server: str = Field(description="The server implementation.", examples=["filoq-spoolman"])
+    version: str = Field(description="The server version.", examples=["0.32.0"])
+    api_version: str = Field(
+        description="Version of this capability document. The major number changes only on incompatible changes.",
+        examples=["1.0"],
+    )
+    features: dict[str, int] = Field(
+        description=(
+            "Supported features and the version of each feature's API. A feature that is absent is not supported."
+        ),
+        examples=[{"spool_history": 1, "statistics": 1}],
+    )
 
 
 class HealthCheck(BaseModel):

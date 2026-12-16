@@ -22,6 +22,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.websockets import WebSocket
 
+from spoolman import context as change_context
 from spoolman import env, security
 from spoolman.auth import apikey, cookies
 from spoolman.auth.levels import Level, parse_level
@@ -174,6 +175,7 @@ def _principal_for_api_key(key: models.AuthApiKey, user: models.AuthUser) -> Pri
         is_admin=False,
         is_owner=False,
         api_key_id=key.id,
+        api_key_name=key.name,
     )
 
 
@@ -272,6 +274,7 @@ def require_level(
 
     async def gate(request: Request) -> Principal:
         if not env.is_auth_enabled():
+            change_context.attach_principal(UNRESTRICTED)
             return UNRESTRICTED
 
         principal = await resolve_principal(request)
@@ -292,6 +295,7 @@ def require_level(
             # another origin has no way to set, so demanding a second factor of a
             # machine credential would only break every non-browser client for nothing.
             raise PermissionDeniedError("CSRF token missing or invalid.")
+        change_context.attach_principal(principal)
         return principal
 
     setattr(gate, AUTH_LEVEL_ATTR, level)
