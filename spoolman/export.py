@@ -69,7 +69,11 @@ async def flatten_sqlalchemy_object(obj: models.Base, parent_key: str = "", sep:
     return fields
 
 
-async def dump_as_csv(sqlalchemy_objects: Iterable[models.Base], writer: "SupportsWrite[str]") -> None:
+async def dump_as_csv(
+    sqlalchemy_objects: Iterable[models.Base],
+    writer: "SupportsWrite[str]",
+    delimiter: str = ",",
+) -> None:
     """Export a list of objects as CSV to a writer. Nested objects are flattened with dot-separated keys."""
     # Flatten each object and get all column names
     all_flattened = await asyncio.gather(*[flatten_sqlalchemy_object(obj) for obj in sqlalchemy_objects])
@@ -83,7 +87,7 @@ async def dump_as_csv(sqlalchemy_objects: Iterable[models.Base], writer: "Suppor
 
     # Write to CSV. Header names need no escaping: they are either fixed attribute names or
     # extra-field keys, which are constrained to ^[a-z0-9_]+$.
-    csv_writer = csv.DictWriter(writer, fieldnames=headers)
+    csv_writer = csv.DictWriter(writer, fieldnames=headers, delimiter=delimiter)
     csv_writer.writeheader()
     for flattened_obj in all_flattened:
         csv_writer.writerow({key: escape_csv_value(value) for key, value in flattened_obj.items()})

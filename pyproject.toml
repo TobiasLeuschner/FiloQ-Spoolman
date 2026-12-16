@@ -35,6 +35,10 @@ dependencies = [
     # cbor2 version, so armv7 always builds from sdist, and the build image (see the
     # greenlet/armv7 patchelf step in the Dockerfile) has a C toolchain but no Rust one.
     "cbor2>=5.9,<6",
+    # Encrypts notification and backup-target credentials at rest (spoolman.secretbox) and
+    # optional backup archives (spoolman.backup). Already in the tree through aiomysql[rsa];
+    # listed because FiloQ code now imports it directly.
+    "cryptography>=42",
 ]
 requires-python = ">=3.10,<3.15"
 
@@ -45,6 +49,8 @@ dev = [
     "pytest-asyncio~=1.4.0",
     "httpx~=0.28.1",
     "poethepoet>=0.40.0",
+    "pyftpdlib>=2.0",
+    "pyopenssl>=24",
 ]
 
 [tool.poe.tasks.generate-docs]

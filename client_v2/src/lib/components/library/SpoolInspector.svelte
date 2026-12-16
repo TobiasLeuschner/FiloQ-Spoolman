@@ -24,6 +24,7 @@
 	import Field from '../Field.svelte';
 	import LinkedText from '../LinkedText.svelte';
 	import VendorSection from './VendorSection.svelte';
+	import SpoolHistory from './SpoolHistory.svelte';
 	import ChangeFilamentModal from './ChangeFilamentModal.svelte';
 	import OverrideMark from './OverrideMark.svelte';
 	import type { Filament, Spool } from '$lib/types';
@@ -614,6 +615,8 @@
 			/>
 		</div>
 	</div>
+
+	<SpoolHistory {spool} />
 </div>
 
 <style>

@@ -248,3 +248,23 @@ export async function deleteJson<T = unknown>(path: string): Promise<T> {
 	);
 	return (await res.json()) as T;
 }
+
+/**
+ * POST a file as the raw request body (application/octet-stream). For uploads the server
+ * reads as a stream, such as a backup archive; JSON would mean base64 and a third more bytes.
+ */
+export async function postBytes<T = unknown>(path: string, body: Blob, params: QueryParams = {}): Promise<T> {
+	const headers = writeHeaders();
+	headers['content-type'] = 'application/octet-stream';
+	const res = await ensureOk(
+		await fetch(API_BASE + path + queryString(params), {
+			method: 'POST',
+			headers,
+			credentials: 'include',
+			body
+		}),
+		'POST',
+		path
+	);
+	return (await res.json()) as T;
+}

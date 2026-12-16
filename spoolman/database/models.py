@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.ext.asyncio import AsyncAttrs
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -427,3 +427,263 @@ class AuthCertificate(Base):
     subject_dn: Mapped[str] = mapped_column(String(512))
     created: Mapped[datetime] = mapped_column()
     last_used: Mapped[datetime | None] = mapped_column()
+
+
+class IdempotencyRecord(Base):
+    """The stored answer to a request sent with an ``Idempotency-Key`` header.
+
+    A client that does not know whether its request arrived (a phone losing its connection
+    mid-request, Moonraker retrying) sends it again with the same key and gets the first
+    answer back instead of booking the consumption twice. See spoolman.idempotency.
+
+    `status_code` is null while the first request is still running, which is what tells a
+    concurrent duplicate to back off rather than run as well.
+    """
+
+    __tablename__ = "idempotency_record"
+    __table_args__ = (Index("ix_idempotency_record_scope_key", "scope", "key", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    scope: Mapped[str] = mapped_column(String(64), comment="Whose key: user:<id>, apikey:<id> or anonymous.")
+    key: Mapped[str] = mapped_column(String(128))
+    endpoint: Mapped[str] = mapped_column(String(256), comment="Method and path the key was used with.")
+    request_hash: Mapped[str] = mapped_column(String(64), comment="SHA-256 of the request body.")
+    status_code: Mapped[int | None] = mapped_column()
+    response: Mapped[str | None] = mapped_column(Text())
+    created: Mapped[datetime] = mapped_column(index=True)
+
+
+class SpoolEvent(Base):
+    """One entry in a spool's history: a change to the spool, who made it and where it came from.
+
+    Kept apart from the audit log on purpose: that one records security events and says so
+    (spoolman.auth.audit). This is the domain history the web client and the FiloQ app show and
+    the statistics are computed from. See spoolman.database.spool_event for what is recorded.
+
+    `spool_id` is set to null when the spool is deleted, so a history row never points at a
+    later spool that SQLite may give the same id; `spool_label` keeps it readable. `filament_id`
+    is a snapshot without a foreign key, so deleting a filament later does not fail on it.
+
+    Consumption reported in quick succession (Moonraker reports every few seconds while
+    printing) is merged into one row: `date` is when it began, `date_end` when it was last
+    extended and `merged_count` how many reports it holds.
+    """
+
+    __tablename__ = "spool_event"
+    __table_args__ = (Index("ix_spool_event_spool_id_date", "spool_id", "date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    date: Mapped[datetime] = mapped_column(index=True)
+    date_end: Mapped[datetime | None] = mapped_column()
+    spool_id: Mapped[int | None] = mapped_column(ForeignKey("spool.id", ondelete="SET NULL"), index=True)
+    spool_label: Mapped[str | None] = mapped_column(String(256))
+    filament_id: Mapped[int | None] = mapped_column(index=True)
+    event_type: Mapped[str] = mapped_column(String(32), index=True)
+    category: Mapped[str] = mapped_column(String(16), index=True)
+    field: Mapped[str | None] = mapped_column(String(64))
+    old_value: Mapped[str | None] = mapped_column(Text(), comment="JSON.")
+    new_value: Mapped[str | None] = mapped_column(Text(), comment="JSON.")
+    weight_delta: Mapped[float | None] = mapped_column(comment="Change of the remaining filament weight, grams.")
+    consumed: Mapped[float | None] = mapped_column(comment="Filament consumed, grams. Only for consumption.")
+    cost: Mapped[float | None] = mapped_column(comment="Value of the consumed filament.")
+    currency: Mapped[str | None] = mapped_column(String(8))
+    remaining_weight: Mapped[float | None] = mapped_column(comment="Remaining filament after the event, grams.")
+    location: Mapped[str | None] = mapped_column(String(64))
+    source: Mapped[str] = mapped_column(String(32), index=True)
+    actor_kind: Mapped[str | None] = mapped_column(String(16))
+    actor_user_id: Mapped[int | None] = mapped_column()
+    actor_name: Mapped[str | None] = mapped_column(String(64))
+    client: Mapped[str | None] = mapped_column(String(128))
+    printer: Mapped[str | None] = mapped_column(String(64), index=True)
+    job: Mapped[str | None] = mapped_column(String(128))
+    comment: Mapped[str | None] = mapped_column(String(1024))
+    batch_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    request_id: Mapped[str | None] = mapped_column(String(64))
+    merged_count: Mapped[int] = mapped_column(default=1)
+
+
+# Notifications. See spoolman.notifications.
+
+
+class Notification(Base):
+    """Something worth telling the user: a condition (a spool running low) or an event (a backup).
+
+    Conditions carry a `dedup_key` and stay `active` while they hold, so the same condition is
+    reported once and again only after it cleared in between. Events are not active.
+    `title` and `message` are rendered in the notification language at creation, for clients
+    that do not localise; `event_type` and `data` let clients render their own text.
+    """
+
+    __tablename__ = "notification"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    created: Mapped[datetime] = mapped_column(index=True)
+    event_type: Mapped[str] = mapped_column(String(48), index=True)
+    severity: Mapped[str] = mapped_column(String(16), comment="info, warning or error.")
+    title: Mapped[str] = mapped_column(String(256))
+    message: Mapped[str] = mapped_column(Text())
+    dedup_key: Mapped[str] = mapped_column(String(256), index=True)
+    active: Mapped[bool] = mapped_column(index=True, comment="Whether the condition still holds.")
+    resolved: Mapped[datetime | None] = mapped_column()
+    entity_type: Mapped[str | None] = mapped_column(String(16))
+    entity_id: Mapped[int | None] = mapped_column()
+    data: Mapped[str | None] = mapped_column(Text(), comment="JSON object with the message parameters.")
+
+
+class NotificationRead(Base):
+    """That a user has read a notification. User 0 is everyone, when sign-in is switched off."""
+
+    __tablename__ = "notification_read"
+
+    notification_id: Mapped[int] = mapped_column(
+        ForeignKey("notification.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+    user_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    read_at: Mapped[datetime] = mapped_column()
+
+
+class NotificationChannel(Base):
+    """Where notifications are sent besides the web client: a webhook, ntfy, email, ...
+
+    `config` holds what may be shown (a server URL, a topic, a chat id); `secret` holds
+    credentials encrypted with spoolman.secretbox and is never returned by the API.
+    """
+
+    __tablename__ = "notification_channel"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(64))
+    provider: Mapped[str] = mapped_column(String(32))
+    enabled: Mapped[bool] = mapped_column()
+    config: Mapped[str] = mapped_column(Text(), comment="JSON object, no secrets.")
+    secret: Mapped[str | None] = mapped_column(Text(), comment="Encrypted JSON object.")
+    events: Mapped[str | None] = mapped_column(Text(), comment="JSON array of event types. Null for all.")
+    min_severity: Mapped[str] = mapped_column(String(16))
+    mode: Mapped[str] = mapped_column(String(16), comment="instant or digest.")
+    digest_hour: Mapped[int] = mapped_column(comment="Local hour the daily digest is sent at.")
+    last_digest: Mapped[datetime | None] = mapped_column()
+    created: Mapped[datetime] = mapped_column()
+    last_success: Mapped[datetime | None] = mapped_column()
+    last_error: Mapped[str | None] = mapped_column(String(512))
+    last_error_at: Mapped[datetime | None] = mapped_column()
+
+
+class NotificationDelivery(Base):
+    """One notification sent, or to be sent, to one channel, with its attempts."""
+
+    __tablename__ = "notification_delivery"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    notification_id: Mapped[int] = mapped_column(ForeignKey("notification.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("notification_channel.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(16), index=True, comment="pending, digest, sent, failed or skipped.")
+    attempts: Mapped[int] = mapped_column()
+    next_attempt: Mapped[datetime | None] = mapped_column(index=True)
+    last_error: Mapped[str | None] = mapped_column(String(512))
+    created: Mapped[datetime] = mapped_column()
+    sent: Mapped[datetime | None] = mapped_column()
+
+
+class NotificationThreshold(Base):
+    """A "nearly empty" threshold for one spool, one filament or one material.
+
+    A spool's threshold is its own, else its filament's, else its material's, else the
+    `low_spool_threshold` setting. Materials are matched case-insensitively and stored lowercase.
+    """
+
+    __tablename__ = "notification_threshold"
+    __table_args__ = (Index("ix_notification_threshold_scope_key", "scope", "scope_key", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    scope: Mapped[str] = mapped_column(String(16), comment="spool, filament or material.")
+    scope_key: Mapped[str] = mapped_column(String(64))
+    low_weight: Mapped[float] = mapped_column(comment="Grams.")
+
+
+class NotificationPreference(Base):
+    """A user's own notification settings. User 0 is everyone, when sign-in is switched off."""
+
+    __tablename__ = "notification_preference"
+
+    user_id: Mapped[int] = mapped_column(primary_key=True)
+    muted_events: Mapped[str] = mapped_column(Text(), comment="JSON array of event types the user does not see.")
+    updated: Mapped[datetime] = mapped_column()
+
+
+class ImportBatch(Base):
+    """One executed CSV import, kept so it can be reviewed and reverted.
+
+    `batch_key` is the batch id its spool history events carry. `event_mark` is the highest
+    spool history event id right after the import: a spool with a later event was changed
+    since, and the import can then no longer be reverted without losing that change.
+    """
+
+    __tablename__ = "import_batch"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    created: Mapped[datetime] = mapped_column(index=True)
+    entity: Mapped[str] = mapped_column(String(16), comment="vendor, filament, spool or location.")
+    filename: Mapped[str | None] = mapped_column(String(256))
+    batch_key: Mapped[str] = mapped_column(String(32), index=True)
+    actor_user_id: Mapped[int | None] = mapped_column()
+    actor_name: Mapped[str | None] = mapped_column(String(128))
+    options: Mapped[str] = mapped_column(Text(), comment="JSON: the options and the column mapping used.")
+    summary: Mapped[str] = mapped_column(Text(), comment="JSON: counts by action and entity.")
+    event_mark: Mapped[int | None] = mapped_column()
+    status: Mapped[str] = mapped_column(String(16), comment="applied or reverted.")
+    reverted: Mapped[datetime | None] = mapped_column()
+
+
+class ImportItem(Base):
+    """One object an import created or changed, with what is needed to undo it."""
+
+    __tablename__ = "import_item"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id", ondelete="CASCADE"), index=True)
+    entity: Mapped[str] = mapped_column(String(16))
+    entity_key: Mapped[str] = mapped_column(String(64), comment="The id, or the name of a location.")
+    action: Mapped[str] = mapped_column(String(16), comment="created or updated.")
+    line: Mapped[int | None] = mapped_column(comment="The CSV line, for created and updated rows.")
+    before: Mapped[str | None] = mapped_column(Text(), comment="JSON: changed fields before the import.")
+    after: Mapped[str | None] = mapped_column(Text(), comment="JSON: the same fields after the import.")
+
+
+class BackupRecord(Base):
+    """One backup archive (spoolman.backup): made here, uploaded, or taken before a restore.
+
+    Neither this table nor backup_config is part of a backup, and a restore leaves both alone:
+    they describe this instance's backups, not its data, so restoring an older backup does not
+    forget the newer ones.
+    """
+
+    __tablename__ = "backup_record"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    created: Mapped[datetime] = mapped_column(index=True)
+    kind: Mapped[str] = mapped_column(String(16), comment="manual, scheduled, pre_restore or uploaded.")
+    status: Mapped[str] = mapped_column(String(16), comment="running, success or failed.")
+    filename: Mapped[str | None] = mapped_column(String(128))
+    size: Mapped[int | None] = mapped_column(BigInteger)
+    sha256: Mapped[str | None] = mapped_column(String(64))
+    encrypted: Mapped[bool] = mapped_column()
+    app_version: Mapped[str | None] = mapped_column(String(32))
+    schema_revision: Mapped[str | None] = mapped_column(String(32))
+    counts: Mapped[str | None] = mapped_column(Text(), comment="JSON: rows per table.")
+    targets: Mapped[str | None] = mapped_column(Text(), comment="JSON: target name to 'ok' or the error.")
+    error: Mapped[str | None] = mapped_column(String(1024))
+    note: Mapped[str | None] = mapped_column(String(256))
+    local: Mapped[bool] = mapped_column(comment="Whether the file is in the local backup folder.")
+
+
+class BackupConfig(Base):
+    """The backup schedule, retention and targets. One row, id 1. Credentials encrypted."""
+
+    __tablename__ = "backup_config"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    config: Mapped[str] = mapped_column(Text(), comment="JSON, no secrets.")
+    secret: Mapped[str | None] = mapped_column(Text(), comment="Encrypted JSON: passphrase and target credentials.")
+    updated: Mapped[datetime] = mapped_column()

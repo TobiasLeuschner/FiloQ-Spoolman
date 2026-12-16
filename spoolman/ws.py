@@ -143,3 +143,7 @@ websocket_manager = WebsocketManager()
 # Pools here are (reader_id,) with () meaning "every reader", so the tree's propagate-along-the-
 # path behaviour gives "follow all readers" for free.
 scan_websocket_manager = WebsocketManager()
+
+# Notifications get their own manager too, for the same reason as scans: the root stream's
+# consumers (Moonraker, Home Assistant) must not start receiving a resource they do not know.
+notification_websocket_manager = WebsocketManager()

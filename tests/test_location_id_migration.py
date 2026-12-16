@@ -58,7 +58,13 @@ def _fill(conn: sa.Connection, table: sa.Table, values: dict[str, object]) -> in
 def _snapshot(conn: sa.Connection) -> dict[str, list[str]]:
     md = sa.MetaData()
     tables = ("spool", "location_field", "filament", "vendor", "setting")
-    return {n: sorted(map(repr, conn.execute(sa.select(sa.Table(n, md, autoload_with=conn))).all())) for n in tables}
+    snapshot = {
+        n: sorted(map(repr, conn.execute(sa.select(sa.Table(n, md, autoload_with=conn))).all())) for n in tables
+    }
+    # Written by a later migration (b2e1d3f4a5c6, the spool history) on purpose: when its tracking
+    # started. Everything that existed before must still be there unchanged.
+    snapshot["setting"] = [row for row in snapshot["setting"] if "'spool_history_since'" not in row]
+    return snapshot
 
 
 def _seed(env: dict[str, str], engine: sa.Engine) -> dict[str, list[str]]:

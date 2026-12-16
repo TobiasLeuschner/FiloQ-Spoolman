@@ -28,7 +28,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.api.v1.models import EventType
-from spoolman.database import filament, models, spool, vendor
+from spoolman.database import filament, models, spool, spool_event, vendor
 from spoolman.exceptions import ItemCreateError, ItemNotFoundError, TagConflictError
 from spoolman.tags import TARGET_FILAMENT, TARGET_SPOOL, normalize_format, normalize_uid
 from spoolman.tags import decode as tag_decode
@@ -125,6 +125,8 @@ async def _link(
         added=datetime.utcnow().replace(microsecond=0),
     )
     target.tags.append(tag)
+    if isinstance(target, models.Spool):
+        await spool_event.record(db, target, spool_event.TAG_LINKED, spool_event.TAG, field="tag", new=uid)
     try:
         if not commit:
             await db.flush()
@@ -150,6 +152,8 @@ async def _unlink(db: AsyncSession, target: Target, uid: str) -> None:
         if tag.uid == uid:
             # delete-orphan on the relationship turns this into the DELETE.
             target.tags.remove(tag)
+            if isinstance(target, models.Spool):
+                await spool_event.record(db, target, spool_event.TAG_UNLINKED, spool_event.TAG, field="tag", old=uid)
             break
     else:
         raise ItemNotFoundError(f"{_target_type(target).capitalize()} {target.id} has no tag with UID {uid}.")
@@ -201,6 +205,7 @@ async def link_filament(
     filament_id: int,
     uid: str,
     tag_format: str | None = None,
+    commit: bool = True,
 ) -> models.Tag:
     """Link a physical tag to a filament. Same rules as `link_spool`, across both kinds.
 
@@ -212,7 +217,7 @@ async def link_filament(
     """
     uid = normalize_uid(uid)
     tag_format = normalize_format(tag_format)
-    return await _link(db, await filament.get_by_id(db, filament_id), uid, tag_format)
+    return await _link(db, await filament.get_by_id(db, filament_id), uid, tag_format, commit=commit)
 
 
 async def unlink_spool(*, db: AsyncSession, spool_id: int, uid: str) -> None:

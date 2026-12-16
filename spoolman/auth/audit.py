@@ -74,6 +74,19 @@ class AuditEvent(StrEnum):
 
     SESSIONS_REVOKED = "sessions.revoked"
 
+    # Administrator actions of the FiloQ ecosystem features: they change where data goes (a
+    # channel sends notifications to a third party) or replace all data (a restore).
+    NOTIFICATION_CHANNEL_CREATED = "notification_channel.created"
+    NOTIFICATION_CHANNEL_UPDATED = "notification_channel.updated"
+    NOTIFICATION_CHANNEL_DELETED = "notification_channel.deleted"
+    BACKUP_CREATED = "backup.created"
+    BACKUP_DELETED = "backup.deleted"
+    BACKUP_DOWNLOADED = "backup.downloaded"
+    BACKUP_RESTORED = "backup.restored"
+    BACKUP_SETTINGS_CHANGED = "backup.settings_changed"
+    IMPORT_EXECUTED = "import.executed"
+    IMPORT_REVERTED = "import.reverted"
+
 
 def _actor_kind(principal: Principal | None) -> str:
     """Describe how the actor was authenticated."""

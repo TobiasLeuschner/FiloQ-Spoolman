@@ -22,7 +22,7 @@ async def get_extra(db: AsyncSession, name: str) -> dict[str, str]:
     return dict(rows.tuples().all())
 
 
-async def update_extra(db: AsyncSession, name: str, extra: dict[str, str | None]) -> None:
+async def update_extra(db: AsyncSession, name: str, extra: dict[str, str | None], *, commit: bool = True) -> None:
     """Merge extra field values into a location, the same way as for the other entities.
 
     Only the keys present are touched, and a null value removes the location's value.
@@ -37,7 +37,10 @@ async def update_extra(db: AsyncSession, name: str, extra: dict[str, str | None]
     db.add_all(
         [models.LocationField(location=name, key=k, value=v) for k, v in extra.items() if v is not None],
     )
-    await db.commit()
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
 
 
 async def find_by_extra(db: AsyncSession, extra_field_filters: dict[str, str]) -> list[str]:

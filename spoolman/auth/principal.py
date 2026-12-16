@@ -33,6 +33,9 @@ class Principal:
     is_owner: bool = False
     session_id: int | None = None
     api_key_id: int | None = None
+    # The key's name, so changes made with it can be attributed to "Voron in the garage"
+    # rather than to the person who created the key. Display only, never used for a decision.
+    api_key_name: str | None = None
     # Multi-tenancy seam (see AUTHENTICATION_PLAN.md). Always None today. It exists now
     # so that every auth database function already threads a tenant through its
     # signature, and adding tenancy later becomes a filter inside those functions

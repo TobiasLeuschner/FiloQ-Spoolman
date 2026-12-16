@@ -108,3 +108,32 @@ register_setting("auth_audit_retention_days", SettingType.NUMBER, json.dumps(90)
 register_setting("stocktake_weight_tolerance", SettingType.NUMBER, json.dumps(20))
 register_setting("stocktake_interval_days", SettingType.NUMBER, json.dumps(0))
 register_setting("stocktake_location_intervals", SettingType.OBJECT, json.dumps({}))
+
+# When the spool history started recording (written by the migration that created it). Earlier
+# changes were not recorded; clients use this to say from when on a spool's history is complete.
+# Read-only in practice: nothing in the server reads it back for a decision.
+register_setting("spool_history_since", SettingType.STRING, json.dumps(""))
+
+# A spool with less filament than this, in grams, is "nearly empty": counted as such by the
+# statistics and reported by the notifications. Individual spools, filaments and materials can
+# have their own threshold (notification_threshold table, spoolman.notifications.thresholds).
+register_setting("low_spool_threshold", SettingType.NUMBER, json.dumps(100))
+
+# Notifications (spoolman.notifications). No credentials here: channels and their secrets live in
+# the notification_channel table, encrypted. notification_events maps an event type to false to
+# switch it off; absent means on. drying_intervals maps a material to weeks between dryings, the
+# same rule the FiloQ app uses; empty means the app's defaults. weight_deviation_tolerance is how
+# far, in grams, a scale reading may be above the expected weight before it is reported.
+register_setting("notification_language", SettingType.STRING, json.dumps("en"))
+register_setting("notification_events", SettingType.OBJECT, json.dumps({}))
+register_setting("notification_time_zone", SettingType.STRING, json.dumps("UTC"))
+register_setting("notification_retention_days", SettingType.NUMBER, json.dumps(90))
+register_setting("drying_intervals", SettingType.OBJECT, json.dumps({}))
+register_setting("weight_deviation_tolerance", SettingType.NUMBER, json.dumps(20))
+# Set by the server after its first evaluation, which records the conditions that already hold
+# without sending them to any channel.
+register_setting("notifications_baseline_done", SettingType.BOOLEAN, json.dumps(obj=False))
+
+# Saved column mappings of the CSV import, by name: {"name": {"entity": ..., "mapping": {...},
+# "options": {...}}}. No credentials.
+register_setting("import_templates", SettingType.OBJECT, json.dumps({}))

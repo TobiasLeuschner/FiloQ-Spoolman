@@ -12,6 +12,8 @@
 	import ScanLine from '@lucide/svelte/icons/scan-line';
 	import Search from '@lucide/svelte/icons/search';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import Bell from '@lucide/svelte/icons/bell';
+	import { notifications } from '$lib/stores/notifications.svelte';
 	import { afterNavigate } from '$app/navigation';
 
 	interface Props {
@@ -38,11 +40,18 @@
 	}
 	// Collapse once a result (or any nav) has been followed.
 	afterNavigate(() => (searchOpen = false));
+
+	// The inbox belongs to a person: shown to signed-in users, and to everyone when sign-in
+	// is off. An anonymous reader has no read state to show.
+	let showBell = $derived(auth.canRead && (!auth.enabled || auth.authenticated));
+	$effect(() => {
+		if (showBell) return notifications.start();
+	});
 </script>
 
 <header class="topbar">
 	<div class="row primary" class:searching={searchOpen}>
-		<Logo />
+		<Logo shortLabel="FiloQ" />
 		<div class="nav-desktop"><NavTabs /></div>
 		<div class="spacer"></div>
 		<button
@@ -73,6 +82,24 @@
 			<div class="add-desktop">
 				<Button onclick={onadd}><Plus size={15} /> {m['topbar.addSpools']()}</Button>
 			</div>
+		{/if}
+
+		{#if showBell}
+			<a
+				class="bell"
+				href={resolve('/notifications')}
+				title={m['notifications.title']()}
+				aria-label={notifications.unread
+					? m['notifications.bellUnread']({ count: notifications.unread })
+					: m['notifications.title']()}
+			>
+				<Bell size={17} />
+				{#if notifications.unread}
+					<span class="bell-count" aria-hidden="true"
+						>{notifications.unread > 99 ? '99+' : notifications.unread}</span
+					>
+				{/if}
+			</a>
 		{/if}
 
 		<!-- Only rendered when the server actually enforces auth, so the default
@@ -116,6 +143,47 @@
 </header>
 
 <style>
+	.bell {
+		position: relative;
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		border-radius: var(--radius-md);
+		color: var(--text-2);
+	}
+	.bell:hover {
+		color: var(--text);
+		background: var(--surface-2);
+	}
+	.bell:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.bell-count {
+		position: absolute;
+		top: 2px;
+		right: 0;
+		min-width: 16px;
+		height: 16px;
+		padding: 0 4px;
+		box-sizing: border-box;
+		border-radius: 8px;
+		background: var(--accent-fill);
+		color: #fff;
+		font-size: 10px;
+		font-weight: 700;
+		line-height: 16px;
+		text-align: center;
+	}
+	@media (max-width: 1270px) {
+		.bell {
+			width: 44px;
+			height: 44px;
+		}
+	}
 	.topbar {
 		flex: none;
 		background: var(--surface);
@@ -143,7 +211,7 @@
 	.search-desktop :global(.search) {
 		width: 100%;
 	}
-	@media (max-width: 1200px) {
+	@media (max-width: 1360px) {
 		.who {
 			display: none;
 		}
@@ -178,10 +246,10 @@
 		display: none;
 	}
 
-	/* Wider than the app's 860px phone breakpoint on purpose: below about 1060px the
+	/* Wider than the app's 860px phone breakpoint on purpose: below about 1270px the
 	   tabs, search, scan, add and account controls no longer fit on one row, so the
 	   tabs drop to their own row a little before the rest of the layout goes mobile. */
-	@media (max-width: 1060px) {
+	@media (max-width: 1270px) {
 		.nav-desktop,
 		.search-desktop,
 		.add-desktop {
@@ -324,5 +392,39 @@
 		color: var(--text-muted);
 		font-size: 0.75rem;
 		white-space: nowrap;
+	}
+
+	/* Phones: five 44px buttons, the account link and sign-out do not fit next to the
+	   wordmark, and a single overflowing control makes the whole page scroll sideways.
+	   The logo shortens to "FiloQ", the gaps tighten, and signing out moves to the account
+	   page, which the account icon still opens. */
+	@media (max-width: 480px) {
+		.row.primary {
+			gap: 8px;
+			padding: 0 12px;
+		}
+		.row.primary :global(.logo .long) {
+			display: none;
+		}
+		.row.primary :global(.logo .short) {
+			display: inline;
+		}
+		.account {
+			margin-left: 0;
+		}
+		.who-link {
+			justify-content: center;
+			width: 44px;
+			height: 44px;
+		}
+		.signout {
+			display: none;
+		}
+	}
+	/* The smallest phones have no room even for the short name; the mark stays. */
+	@media (max-width: 374px) {
+		.row.primary :global(.logo .short) {
+			display: none;
+		}
 	}
 </style>
