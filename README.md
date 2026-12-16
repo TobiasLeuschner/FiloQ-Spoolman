@@ -21,7 +21,26 @@ _Keep track of your inventory of 3D-printer filament spools — in the look of t
   managed in the web client. This is upstream Spoolman's not yet released sign-in, so the API matches it.
 * **Migration assistant**: copies everything from an existing Spoolman instance into a fresh FiloQ Spoolman,
   keeping all IDs (see [Moving from Spoolman](#moving-from-spoolman)).
+* **Spool history**: every booking, weighing, correction, refill and move of a spool, with who and what
+  (web client, FiloQ app, Moonraker, OctoPrint, scale) made it, a weight curve and a CSV export.
+  Corrections are kept apart from consumption.
+* **Statistics**: stock value, consumption and its value by period, material, vendor, color, printer and
+  location, comparisons with the period before, CSV reports. Money is shown per currency, never added up
+  across currencies.
+* **Notifications**: nearly empty spools, low stock, due stocktakes and dryings, implausible weighings,
+  updates and backups, in the web client and the app and optionally by webhook, ntfy, Gotify, Discord,
+  Telegram, e-mail or Home Assistant. Thresholds per spool, filament or material; instant or daily digest.
+* **CSV import and bulk changes**: an import wizard with column mapping, preview, validation, a journal and
+  undo; exports of a selection; bulk edits of location, filament, prices and extra fields, archive and delete.
+* **Backups**: manual and scheduled, compressed and optionally encrypted, to local storage, a NAS, S3 or
+  WebDAV, with retention, checksums and a restore wizard that makes a safety backup first. Administrators only.
+* **Capabilities for clients**: `GET /api/v1/capabilities` tells apps what this server can do; idempotency
+  keys make retried bookings safe. The Spoolman API itself is unchanged.
 * The update check and the links in the web client point to this repository.
+
+Documentation: [API extensions](documentation/API.md) · [Notifications](documentation/NOTIFICATIONS.md) ·
+[Backups](documentation/BACKUPS.md) · [Third-party software](documentation/THIRD_PARTY.md) ·
+[FiloQ app integration](documentation/APP_INTEGRATION.md) · [Upgrading](documentation/UPGRADING.md)
 
 ### FiloQ app
 FiloQ Spoolman has a companion app for iPhone and Android: **FiloQ** shows your spools on the phone,
@@ -31,7 +50,8 @@ Spoolman) instance.
 [![Download on the App Store](https://img.shields.io/badge/App%20Store-FiloQ-0E7C6B?logo=apple)](https://apps.apple.com/app/id6832207903)
 [![FiloQ website](https://img.shields.io/badge/filoq.de-Android%20%26%20more-F58C28)](https://www.filoq.de)
 
-Everything else, including the API, the database and all integrations, works like upstream Spoolman.
+Everything else, including the API, the database and all integrations, works like upstream Spoolman; the
+additions above are new endpoints and optional fields only.
 With sign-in switched on, integrations such as Moonraker or OctoPrint need an API key (see [Sign-in](#sign-in)).
 
 Spoolman is a self-hosted web service designed to help you efficiently manage your 3D printer filament spools and monitor their usage. It acts as a centralized database that seamlessly integrates with popular 3D printing software like [OctoPrint](https://octoprint.org/) and [Klipper](https://www.klipper3d.org/)/[Moonraker](https://moonraker.readthedocs.io/en/latest/). When connected, it automatically updates spool weights as printing progresses, giving you real-time insights into filament usage.
