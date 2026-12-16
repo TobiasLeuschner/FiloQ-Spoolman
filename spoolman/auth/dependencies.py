@@ -210,13 +210,20 @@ async def api_key_principal(conn: Request | WebSocket) -> Principal | None:
 async def resolve_principal(conn: Request | WebSocket) -> Principal | None:
     """Work out who is making a request.
 
-    Resolution order is the API key header, then the session cookie, then anonymous read
-    if the setting allows it. Certificates join this list in phase 5.
+    Resolution order is an API key sent as X-API-Key or bearer token, then the session
+    cookie, then an API key in a basic authorization header, then anonymous read if the
+    setting allows it. Certificates join this list in phase 5.
 
     An explicitly presented key wins over the cookie a browser attaches by itself. The
     ordering only matters when both are present, which in practice is a signed-in
     operator testing a key from the browser's console; resolving to the key is what makes
     that test tell them the truth about what the key can do.
+
+    A key in a basic header is different: a browser that was once given basic
+    credentials for this address (the Fluidd and Mainsail live updates ask for them)
+    attaches them to every later request by itself, just like the cookie. Letting that
+    key win would quietly run the signed-in user's whole web client as the key, so a
+    valid session wins over it.
 
     This opens its own short-lived database session rather than depending on
     ``get_db_session``. A route-level dependency is solved before the handler's own
@@ -235,7 +242,8 @@ async def resolve_principal(conn: Request | WebSocket) -> Principal | None:
     if cached is not None:
         return cached
 
-    principal: Principal | None = await api_key_principal(conn)
+    by_basic = apikey.presented_by_basic(conn)
+    principal: Principal | None = None if by_basic else await api_key_principal(conn)
 
     if principal is None:
         token = conn.cookies.get(cookies.SESSION_COOKIE, "")
@@ -246,6 +254,9 @@ async def resolve_principal(conn: Request | WebSocket) -> Principal | None:
                     user = await auth_user_db.get_by_id(db, session.user_id)
                     if user.is_active:
                         principal = _principal_for_user(user, session.id)
+
+    if principal is None and by_basic:
+        principal = await api_key_principal(conn)
 
     if principal is None and await anonymous_read_enabled():
         principal = ANONYMOUS_READER

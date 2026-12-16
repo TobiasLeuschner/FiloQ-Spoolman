@@ -7,5 +7,8 @@ This file collects what is not released yet.
 
 ### Fixed
 
-- Statistics: a filament listed under *Most used filaments* no longer shows up under *Least used
-  filaments in stock* as well ([#11](https://github.com/TobiasLeuschner/FiloQ-Spoolman/issues/11)).
+- Sign-in: when the browser sends an API key by itself, the web client now runs as the signed-in user
+  again. A browser that was given the key for the Fluidd or Mainsail live updates keeps sending it to
+  Spoolman's address as basic credentials; the key used to win over the session, so the account page
+  could not list API keys and admin pages were refused. A key sent as `X-Api-Key` or bearer token still
+  wins ([#12](https://github.com/TobiasLeuschner/FiloQ-Spoolman/issues/12)).

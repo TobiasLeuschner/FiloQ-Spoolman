@@ -112,6 +112,49 @@ def test_key_authenticates_by_basic(owner: httpx.Client) -> None:
             assert_code(client.get("/spool"), 401)
 
 
+def test_session_wins_over_a_key_the_browser_adds_by_basic(owner: httpx.Client) -> None:
+    """A signed-in browser that also sends a key in a basic header acts as the user.
+
+    A browser that was once given basic credentials for Spoolman's address, in the prompt
+    behind the Fluidd and Mainsail live updates, attaches them to every later request like
+    a cookie. The web client must keep working as the signed-in user then: listing keys is
+    refused to a key, so it is what shows which of the two the request ran as. A key in
+    X-API-Key or a bearer token is chosen on purpose and still wins.
+    """
+    created = owner.post("/auth/apikey", json={"name": _unique("ambient"), "level": "read"})
+    assert_code(created, 201)
+    key = created.json()["key"]
+
+    try:
+        owner.headers["Authorization"] = _basic("fluidd", key)
+        assert_code(owner.get("/auth/apikey"), 200)
+        # Running as the session also means its CSRF check applies.
+        csrf = owner.headers.pop(CSRF_HEADER, None)
+        try:
+            refused = owner.post("/auth/apikey", json={"name": _unique("nocsrf"), "level": "read"})
+            assert_code(refused, 403)
+        finally:
+            if csrf is not None:
+                owner.headers[CSRF_HEADER] = csrf
+
+        owner.headers["Authorization"] = f"Bearer {key}"
+        assert_code(owner.get("/auth/apikey"), 403)
+    finally:
+        owner.headers.pop("Authorization", None)
+
+    try:
+        owner.headers[KEY_HEADER] = key
+        assert_code(owner.get("/auth/apikey"), 403)
+    finally:
+        owner.headers.pop(KEY_HEADER, None)
+
+    # Without a session, the key in the basic header still works on its own.
+    with new_client() as client:
+        client.headers["Authorization"] = _basic("fluidd", key)
+        assert_code(client.get("/spool"), 200)
+        assert_code(client.get("/auth/apikey"), 403)
+
+
 def test_unknown_key_is_rejected() -> None:
     """A well-formed but unknown key authenticates nobody."""
     with _keyed_client("spoolman_aaaaaaaaaaaa.not-a-real-secret") as client:

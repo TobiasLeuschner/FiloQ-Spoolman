@@ -144,6 +144,8 @@ before you make the instance reachable for others.
   printer's address. Add that address to `SPOOLMAN_CORS_ORIGIN`, exactly as it appears in the browser's address bar,
   e.g. `SPOOLMAN_CORS_ORIGIN=http://192.168.1.50`. They reuse the URL from `moonraker.conf`, key included, so nothing
   else needs configuring: Spoolman asks a browser on a listed address for that key, and the browser sends it.
+  The browser then keeps sending the key to Spoolman's address by itself. When you are signed in to the web
+  client, your session wins over it, so the web client still runs with your own rights.
   With sign-in off, the origin alone is enough.
 * **The [FiloQ app](https://www.filoq.de)** signs in with your username and password once, creates its own API
   key and keeps only that key. Choose *Spoolman account* as the authentication when you add the instance; the app

@@ -128,6 +128,27 @@ def presented_key(conn: Request | WebSocket) -> str:
     return ""
 
 
+def presented_by_basic(conn: Request | WebSocket) -> bool:
+    """Tell whether the key a request carries came in a basic authorization header.
+
+    A browser that was once given basic credentials for an address, for example in the
+    prompt behind the Fluidd and Mainsail live updates, keeps sending them with every
+    request to it, like a cookie. Such a key was not chosen for this request, so a
+    signed-in session on the same request has to win over it.
+
+    Args:
+        conn: The request or websocket.
+
+    Returns:
+        bool: Whether the key that :func:`presented_key` reads is from a basic header.
+
+    """
+    if conn.headers.get(API_KEY_HEADER, "").strip():
+        return False
+    scheme, _, _ = conn.headers.get(AUTHORIZATION_HEADER, "").partition(" ")
+    return scheme.lower() == BASIC_SCHEME
+
+
 def _key_from_basic(encoded: str) -> str:
     """Pull a key out of the value of a basic authorization header.
 
