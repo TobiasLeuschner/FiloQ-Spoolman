@@ -240,6 +240,12 @@
 					{m['settings.data.link']()}
 					<ArrowRight size={14} />
 				</a>
+				{#if !auth.enabled || auth.isAdmin}
+					<a class="migrate-link" href={resolve('/backups')}>
+						{m['settings.data.backups']()}
+						<ArrowRight size={14} />
+					</a>
+				{/if}
 			</Card>
 		{/if}
 	</div>
