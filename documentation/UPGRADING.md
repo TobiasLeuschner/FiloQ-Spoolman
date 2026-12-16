@@ -7,7 +7,9 @@ before migrating).
 
 ## Database migrations
 
-All migrations work on SQLite, PostgreSQL, MySQL/MariaDB and CockroachDB.
+The migrations use only portable operations (new tables, indexes, foreign keys). Upgrade and full
+downgrade were run on SQLite (test suite) and MySQL; PostgreSQL and CockroachDB are covered by the
+project's Docker integration tests, which have not been run for this change yet.
 
 | Revision | Adds | Downgrade |
 | --- | --- | --- |
