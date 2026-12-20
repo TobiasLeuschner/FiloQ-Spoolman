@@ -125,6 +125,23 @@ test("screenshot: setup", async ({ page }) => {
   const res = await api.post("/api/v1/auth/setup", { data: { username: TEST_USERNAME, password: TEST_PASSWORD } });
   expect(res.status(), await res.text()).toBe(201);
   await seed(api);
+
+  // The seed leaves spools running low, and the server turns that into
+  // notifications on its next tick, up to 20 s later. Wait for them, or the bell
+  // in the top bar shows a count on some pages of one run and not of the next.
+  // Wait for the exact number: a tick that falls mid-seed sees only some spools
+  // and leaves the rest to the next one. Two: spool #3 is due for drying and #4
+  // is nearly empty. Update it when the seed changes. (The update check, which
+  // would add a third, is off for this instance; see docker-compose.yml.)
+  await expect
+    .poll(
+      async () => {
+        const summary = await api.get("/api/v1/notification/summary");
+        return ((await summary.json()) as { unread: number }).unread;
+      },
+      { message: "notifications for the seeded spools", intervals: [1_000], timeout: 45_000 },
+    )
+    .toBe(2);
 });
 
 test("screenshot: sign-in", async ({ page }) => {
