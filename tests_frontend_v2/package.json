@@ -10,8 +10,8 @@
     "report": "playwright show-report"
   },
   "devDependencies": {
-    "@argos-ci/playwright": "^7.6.0",
     "@playwright/test": "^1.62.0",
-    "@types/node": "^22.20.1"
+    "@types/node": "^22.20.1",
+    "@visual-regression-tracker/sdk-js": "^6.0.0"
   }
 }

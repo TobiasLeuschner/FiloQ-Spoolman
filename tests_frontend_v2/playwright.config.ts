@@ -23,15 +23,7 @@ export default defineConfig({
   // The tests share one Spoolman instance, so keep them serial to avoid
   // cross-test interference in the shared database.
   workers: 1,
-  // Argos uploads only from the CI screenshots step; any other run would upload
-  // an empty build and show every screen as removed.
-  reporter: process.env.CI
-    ? [
-        ["list"],
-        ["html", { open: "never" }],
-        ["@argos-ci/playwright/reporter", { uploadToArgos: !!process.env.ARGOS_UPLOAD }],
-      ]
-    : [["list"]],
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
   use: {
     baseURL,
     // Pin the browser locale so date/number formatting is deterministic. The
@@ -50,7 +42,7 @@ export default defineConfig({
       use: {
         ...devices["Desktop Chrome"],
         baseURL: screenshotsURL,
-        // Argos-recommended flags for stable font rendering across runs.
+        // Stable font rendering across runs, so text does not show up as a diff.
         launchOptions: { args: ["--disable-lcd-text", "--font-render-hinting=none"] },
       },
     },

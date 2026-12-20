@@ -1,20 +1,21 @@
-import { argosScreenshot } from "@argos-ci/playwright";
 import { request as playwrightRequest } from "@playwright/test";
 import type { APIRequestContext, Page, Request } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { expectAppShell, TEST_PASSWORD, TEST_USERNAME } from "./helpers";
+import { shoot, startVisual, stopVisual } from "./visual";
 
 /**
- * Visual snapshots of the main pages, uploaded to Argos CI (argos-ci.com) which
- * diffs them against master and posts the changed ones on the pull request.
+ * Visual snapshots of the main pages, compared by the self-hosted Visual
+ * Regression Tracker with the approved ones of master (see ./visual.ts). CI
+ * reports the changed ones on the commit as the "visual-regression" status.
  *
  * Runs as its own Playwright project, before the functional specs, against an
  * empty database: it seeds a fixed dataset so ids, names and numbers come out
  * the same every run. Any drift between runs shows up as a false diff, so keep
  * the seed free of anything time- or order-dependent.
  *
- * Without CI set the reporter does not upload; the images land in
- * ./screenshots/ for a local look.
+ * Without VRT_UPLOAD nothing is uploaded; the images land in ./screenshots/
+ * for a local look either way.
  *
  * Taken the way FiloQ Spoolman ships: with sign-in on. The instance starts
  * unclaimed, so the first shot is the setup screen; the owner account is then
@@ -93,13 +94,13 @@ async function snap(page: Page, name: string): Promise<void> {
   await page.evaluate(() => {
     document.querySelectorAll(".k").forEach((k) => {
       if (k.textContent?.trim() === "Registered") {
-        k.nextElementSibling?.setAttribute("data-visual-test", "transparent");
+        (k.nextElementSibling as HTMLElement | null)?.style.setProperty("visibility", "hidden");
       }
     });
   });
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    await argosScreenshot(page, `${name} (${colorScheme})`, { viewports: VIEWPORTS });
+    await shoot(page, `${name} (${colorScheme})`, VIEWPORTS);
   }
 }
 
@@ -107,10 +108,12 @@ test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
   api = await playwrightRequest.newContext({ baseURL: test.info().project.use.baseURL });
+  await startVisual();
 });
 
 test.afterAll(async () => {
   await api.dispose();
+  await stopVisual();
 });
 
 test("screenshot: setup", async ({ page }) => {
@@ -142,7 +145,7 @@ const PAGES = [
   { path: "/migrate", name: "migrate" },
 ];
 
-// The app shell (logo) paints before any data arrives, and Argos only waits for
+// The app shell (logo) paints before any data arrives, and shoot() only waits for
 // aria-busy, fonts and images, so shoot only once the API has been quiet for a
 // moment. Otherwise the first shot of a page catches it mid-load (an empty
 // Library list) and the Registered blanking in snap() misses fields not yet rendered.
