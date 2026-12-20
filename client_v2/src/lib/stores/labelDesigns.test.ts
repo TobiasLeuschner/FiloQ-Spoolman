@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { newDesign, type LabelDesign } from '$lib/labels/types';
 import { THERMAL_PRESETS } from '$lib/labels/presets';
+import { withoutId } from '$lib/labels/transfer';
 
 // An in-memory stand-in for the `label_designs` setting. `unreadable` makes the
 // next read fail, the way an unparseable stored value does.
@@ -11,7 +12,8 @@ const server = vi.hoisted(() => ({
 	writes: 0
 }));
 
-vi.mock('$lib/api/labelDesigns', () => ({
+vi.mock('$lib/api/labelDesigns', async (importOriginal) => ({
+	normalize: (await importOriginal<typeof import('$lib/api/labelDesigns')>()).normalize,
 	getDesignsSetting: async () => {
 		if (server.unreadable) throw new Error('label_designs is not a list');
 		return { designs: structuredClone(server.designs), isSet: server.isSet };
@@ -66,7 +68,28 @@ describe('label designs store', () => {
 		await expect(labelDesigns.create()).rejects.toThrow();
 		await expect(labelDesigns.save(design('a', 'x'))).rejects.toThrow();
 		await expect(labelDesigns.remove('a')).rejects.toThrow();
+		await expect(labelDesigns.importDesigns([design('x', 'Imported')])).rejects.toThrow();
 		expect(server.writes).toBe(0);
 		expect(names()).toEqual(['Shelf labels', 'Thermal 50×30']);
+	});
+
+	it('only adds imported designs, under new ids and free names', async () => {
+		const before = structuredClone(server.designs);
+		server.designs.push(design('c', 'Made on another device'));
+		const incoming = withoutId({ ...design('a', 'Shelf labels'), label: { w: 10, h: 10 } });
+		const added = await labelDesigns.importDesigns([incoming, incoming]);
+		expect(names()).toEqual([
+			'Shelf labels',
+			'Thermal 50×30',
+			'Made on another device',
+			'Shelf labels (2)',
+			'Shelf labels (3)'
+		]);
+		// The designs that were there are byte-for-byte unchanged.
+		expect(server.designs.slice(0, 2)).toEqual(before);
+		const ids = server.designs.map((d) => d.id);
+		expect(new Set(ids).size).toBe(ids.length);
+		expect(added.map((d) => d.id)).not.toContain('a');
+		expect(labelDesigns.designs).toHaveLength(5);
 	});
 });

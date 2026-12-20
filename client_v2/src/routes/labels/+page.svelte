@@ -5,12 +5,14 @@
 	import LabelDesigner from '$components/labels/LabelDesigner.svelte';
 	import PrintLayoutPanel from '$components/labels/PrintLayoutPanel.svelte';
 	import NewDesignDialog from '$components/labels/NewDesignDialog.svelte';
+	import TransferDialog from '$components/labels/TransferDialog.svelte';
 	import { switchDesignKind, type LabelPreset } from '$lib/labels/presets';
 	import { labelDesigns } from '$lib/stores/labelDesigns.svelte';
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import type { LabelDesign } from '$lib/labels/types';
 	import * as m from '$lib/paraglide/messages';
 	import Plus from '@lucide/svelte/icons/plus';
+	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 
 	// Spool ids to pre-select in the print tab (deep-link, e.g. /labels?spools=1,2).
 	const preselected = $derived(
@@ -63,6 +65,13 @@
 	const dirty = $derived(working !== null && JSON.stringify(working) !== savedSnapshot);
 
 	let pickerOpen = $state(false);
+	let transferOpen = $state(false);
+
+	/** After an import, open the first imported design so the result is in view. */
+	function onImported(added: LabelDesign[]) {
+		transferOpen = false;
+		if (added.length > 0 && !dirty) selectDesign(added[0].id);
+	}
 
 	/**
 	 * Run a change to the stored designs, reporting a failure instead of swallowing
@@ -131,6 +140,12 @@
 </svelte:head>
 
 <NewDesignDialog open={pickerOpen} onpick={createDesign} onclose={() => (pickerOpen = false)} />
+<TransferDialog
+	open={transferOpen}
+	current={labelDesigns.designs.find((d) => d.id === selectedId) ?? null}
+	onimported={onImported}
+	onclose={() => (transferOpen = false)}
+/>
 
 <div class="page scroll-y">
 	<div class="wrap">
@@ -160,6 +175,9 @@
 
 			<Button variant="outline" onclick={() => (pickerOpen = true)}
 				><Plus size={15} /> {m['labels.new']()}</Button
+			>
+			<Button variant="outline" onclick={() => (transferOpen = true)}
+				><ArrowUpDown size={15} /> {m['labels.transfer.open']()}</Button
 			>
 			{#if working}
 				<Button variant="outline" onclick={duplicate}>{m['labels.duplicate']()}</Button>
@@ -214,7 +232,12 @@
 		{:else}
 			<div class="blank">
 				<p>{m['labels.blank']()}</p>
-				<Button onclick={() => (pickerOpen = true)}><Plus size={15} /> {m['labels.createFirst']()}</Button>
+				<div class="blank-actions">
+					<Button onclick={() => (pickerOpen = true)}><Plus size={15} /> {m['labels.createFirst']()}</Button>
+					<Button variant="outline" onclick={() => (transferOpen = true)}
+						>{m['labels.transfer.importExisting']()}</Button
+					>
+				</div>
 			</div>
 		{/if}
 	</div>
@@ -332,6 +355,12 @@
 	}
 	.hidden {
 		display: none;
+	}
+	.blank-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 10px;
 	}
 	.blank {
 		display: flex;

@@ -2,6 +2,7 @@ import { getDesignsSetting, saveDesigns } from '$lib/api/labelDesigns';
 import { importV1Presets } from '$lib/labels/migrateV1';
 import { newDesign, type LabelDesign } from '$lib/labels/types';
 import { presetDesign, type LabelPreset } from '$lib/labels/presets';
+import { prepareImport, type TransferDesign } from '$lib/labels/transfer';
 
 // Reactive, server-backed collection of label designs. Mirrors the pattern in
 // settings.svelte.ts: a singleton runes class loaded once, mutations persisted
@@ -91,6 +92,21 @@ class LabelDesigns {
 			return [...designs, copy];
 		});
 		return copy;
+	}
+
+	/**
+	 * Add designs read from an import file; returns them as stored. They are only
+	 * ever appended: each gets a new id, and a name already in use (checked against
+	 * the list as the server has it now) gets a number added, so no configured
+	 * design is touched.
+	 */
+	async importDesigns(incoming: TransferDesign[]): Promise<LabelDesign[]> {
+		let added: LabelDesign[] = [];
+		await this.update((designs) => {
+			added = prepareImport(incoming, designs, uid);
+			return [...designs, ...added];
+		});
+		return added;
 	}
 
 	async remove(id: string): Promise<void> {

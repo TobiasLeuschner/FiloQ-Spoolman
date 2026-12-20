@@ -205,7 +205,7 @@ function downloadUrl(url: string, filename: string) {
 }
 
 /** Download `bytes` as a file, cleaning the object URL up afterwards. */
-function downloadBytes(bytes: Uint8Array, name: string, mimeType: string) {
+export function downloadBytes(bytes: Uint8Array, name: string, mimeType: string) {
 	const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mimeType }));
 	downloadUrl(url, name);
 	// Revoking immediately can cancel an in-flight download in some browsers.
