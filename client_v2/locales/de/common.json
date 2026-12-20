@@ -41,6 +41,8 @@
     "account.roleOwner": "Besitzer",
     "account.roleUser": "Benutzer",
     "add.addAndNew": "Hinzufügen & neu",
+    "add.addAndPrint_one": "Hinzufügen & Etikett drucken",
+    "add.addAndPrint_other": "Hinzufügen & {{count}} Etiketten drucken",
     "add.addN_one": "{{count}} Spule hinzufügen",
     "add.addN_other": "{{count}} Spulen hinzufügen",
     "add.adding": "Hinzufügen...",

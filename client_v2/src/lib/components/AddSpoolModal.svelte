@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { untrack, tick } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import Swatch from './Swatch.svelte';
 	import Button from './Button.svelte';
 	import NumberInput from './NumberInput.svelte';
@@ -7,6 +9,7 @@
 	import DateTimeField from './DateTimeField.svelte';
 	import X from '@lucide/svelte/icons/x';
 	import Plus from '@lucide/svelte/icons/plus';
+	import Printer from '@lucide/svelte/icons/printer';
 	import ExtraFieldsSection from './ExtraFieldsSection.svelte';
 	import NewFilamentCards from './NewFilamentCards.svelte';
 	import type { Filament, Extra, MultiColorDirection } from '$lib/types';
@@ -346,7 +349,14 @@
 		onclose?.();
 	}
 
-	async function submit(andAnother = false) {
+	/**
+	 * What happens once the spools exist: close the modal, start the next entry
+	 * ("Add & new"), or close and open the print tab with the new spools selected.
+	 */
+	type AfterSubmit = 'close' | 'another' | 'print';
+
+	async function submit(after: AfterSubmit = 'close') {
+		const andAnother = after === 'another';
 		if (submitting || !(creating || chosen)) return;
 		// The button stays clickable while the form is incomplete: a dead button
 		// answers "why can't I add this?" with silence. Pressing it instead marks
@@ -405,7 +415,15 @@
 			if (lastUsed) body.last_used = lastUsed;
 			if (Object.keys(extraValues).length) body.extra = extraValues;
 
-			for (let i = 0; i < n; i++) await spoolSource.createSpool(body);
+			const createdIds: number[] = [];
+			for (let i = 0; i < n; i++) createdIds.push(Number((await spoolSource.createSpool(body)).id));
+			if (after === 'print') {
+				close();
+				// The labels page reads ?spools= and opens straight on its Print tab
+				// with these spools selected and the saved design and layout in place.
+				await goto(resolve(`/labels?spools=${createdIds.join(',')}`));
+				return;
+			}
 			if (andAnother && created) {
 				// Just added a brand-new filament: the overwhelmingly likely next entry
 				// is a sibling of it (the multi-colour shopping trip this flow exists
@@ -869,10 +887,13 @@
 					<div class="submit-row">
 						<div class="summary">{summary}</div>
 						<div class="actions">
-							<Button variant="outline" disabled={submitting} onclick={() => submit(true)}
+							<Button variant="outline" disabled={submitting} onclick={() => submit('another')}
 								>{m['add.addAndNew']()}</Button
 							>
-							<Button disabled={submitting} onclick={() => submit(false)}>
+							<Button variant="outline" disabled={submitting} onclick={() => submit('print')}
+								><Printer size={15} /> {m['add.addAndPrint']({ count: countN })}</Button
+							>
+							<Button disabled={submitting} onclick={() => submit('close')}>
 								{submitting ? m['add.adding']() : m['add.addN']({ count: countN })}
 							</Button>
 						</div>
@@ -1357,6 +1378,7 @@
 	}
 	.submit-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 12px;
 		margin-top: 18px;
@@ -1368,8 +1390,13 @@
 	}
 	.actions {
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		gap: 8px;
-		flex: none;
+		/* Three buttons, the print one with a count in it, don't fit next to the
+		   summary on a phone: let the row wrap instead of pushing past the modal. */
+		flex: 0 1 auto;
+		margin-left: auto;
 	}
 	@media (max-width: 620px) {
 		.form {
