@@ -495,6 +495,10 @@ jobs:
             jq -r 'select(.status != "ok" and .status != "approved" and .status != "autoApproved")
               | "| [\(.name)](\(.url)) | \(.viewport) | \(.status) | \((.diffPercent // 0) * 100 | round / 100)% |"' vrt-results.jsonl
           } >> "$GITHUB_STEP_SUMMARY"
+          # The same in the log, which outlives the summary page and is easier to fetch.
+          echo "$total screenshots: $changed changed, $new new, $rejected rejected."
+          jq -r 'select(.status != "ok" and .status != "approved" and .status != "autoApproved")
+            | "\(.status)\t\((.diffPercent // 0) * 1000 | round / 1000)%\t\(.viewport)\t\(.name)"' vrt-results.jsonl
           if [ $((changed + new + rejected)) -eq 0 ]; then
             state=success; description="$total screenshots match"
           else

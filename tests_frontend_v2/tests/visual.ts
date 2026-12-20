@@ -21,6 +21,12 @@ import { expect } from "@playwright/test";
 export const SCREENSHOT_DIR = "screenshots";
 export const RESULTS_FILE = "vrt-results.jsonl";
 
+// Share of differing pixels, in percent, that still counts as a match. Two CI runs
+// of an unchanged page differ in up to ~30 antialiased pixels (0.003 % of a
+// desktop shot); the smallest real change seen, the bell's unread count, is ~200
+// (0.02 %). 0.01 % sits between: ~100 pixels on desktop, ~33 on a phone.
+const DIFF_TOLERANCE_PERCENT = 0.01;
+
 export interface Viewport {
   width: number;
   height: number;
@@ -88,7 +94,14 @@ export async function shoot(page: Page, name: string, viewports: Viewport[]): Pr
     await writeFile(`${SCREENSHOT_DIR}/${name} ${size}.png`, image);
     if (!vrt) continue;
     const result = await vrt.track(
-      { name, imageBuffer: image, browser: "chromium", os: "linux", viewport: size },
+      {
+        name,
+        imageBuffer: image,
+        browser: "chromium",
+        os: "linux",
+        viewport: size,
+        diffTollerancePercent: DIFF_TOLERANCE_PERCENT,
+      },
       // Resubmitting the very same image cannot change the outcome.
       0,
     );

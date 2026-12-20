@@ -6,6 +6,8 @@ desktop (1280×800) and phone (390×844) size: 48 images per run. CI sends them 
 (VRT), which compares each one with the approved image of the same name and viewport.
 
 - A branch is compared with its own approved images, or with master's while it has none.
+- Up to 0.01 % differing pixels still count as a match (`DIFF_TOLERANCE_PERCENT` in `tests/visual.ts`):
+  enough for antialiasing noise between runs, too little for a changed badge or label.
 - Changed or new images wait in VRT's web UI for approval. CI sets the commit status
   `visual-regression` to failure and links the first of them; the job summary lists them all.
 - After approving, re-run the `test-frontend-v2` job to turn the status green.
