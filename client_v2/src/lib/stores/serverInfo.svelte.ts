@@ -9,12 +9,15 @@ class ServerInfo {
 	// backend, "SpoolmanDB" by default). Used as the label/badge for external
 	// results and interpolated into localized strings via the {name} parameter.
 	externalDbName = $state('SpoolmanDB');
+	/** The running backend's version, e.g. "0.33.0"; empty until loaded. */
+	version = $state('');
 	loaded = $state(false);
 
 	async load() {
 		try {
 			const info = await getInfo();
 			if (info.external_db_name) this.externalDbName = info.external_db_name;
+			this.version = info.version ?? '';
 		} catch (e) {
 			console.error('Failed to load server info', e);
 		} finally {
