@@ -1,20 +1,21 @@
-import { argosScreenshot } from "@argos-ci/playwright";
 import { request as playwrightRequest } from "@playwright/test";
 import type { APIRequestContext, Page, Request } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { expectAppShell, TEST_PASSWORD, TEST_USERNAME } from "./helpers";
+import { shoot, startVisual, stopVisual } from "./visual";
 
 /**
- * Visual snapshots of the main pages, uploaded to Argos CI (argos-ci.com) which
- * diffs them against master and posts the changed ones on the pull request.
+ * Visual snapshots of the main pages, compared by the self-hosted Visual
+ * Regression Tracker with the approved ones of master (see ./visual.ts). CI
+ * reports the changed ones on the commit as the "visual-regression" status.
  *
  * Runs as its own Playwright project, before the functional specs, against an
  * empty database: it seeds a fixed dataset so ids, names and numbers come out
  * the same every run. Any drift between runs shows up as a false diff, so keep
  * the seed free of anything time- or order-dependent.
  *
- * Without CI set the reporter does not upload; the images land in
- * ./screenshots/ for a local look.
+ * Without VRT_UPLOAD nothing is uploaded; the images land in ./screenshots/
+ * for a local look either way.
  *
  * Taken the way FiloQ Spoolman ships: with sign-in on. The instance starts
  * unclaimed, so the first shot is the setup screen; the owner account is then
@@ -93,13 +94,13 @@ async function snap(page: Page, name: string): Promise<void> {
   await page.evaluate(() => {
     document.querySelectorAll(".k").forEach((k) => {
       if (k.textContent?.trim() === "Registered") {
-        k.nextElementSibling?.setAttribute("data-visual-test", "transparent");
+        (k.nextElementSibling as HTMLElement | null)?.style.setProperty("visibility", "hidden");
       }
     });
   });
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    await argosScreenshot(page, `${name} (${colorScheme})`, { viewports: VIEWPORTS });
+    await shoot(page, `${name} (${colorScheme})`, VIEWPORTS);
   }
 }
 
@@ -107,10 +108,12 @@ test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
   api = await playwrightRequest.newContext({ baseURL: test.info().project.use.baseURL });
+  await startVisual();
 });
 
 test.afterAll(async () => {
   await api.dispose();
+  await stopVisual();
 });
 
 test("screenshot: setup", async ({ page }) => {
@@ -122,6 +125,23 @@ test("screenshot: setup", async ({ page }) => {
   const res = await api.post("/api/v1/auth/setup", { data: { username: TEST_USERNAME, password: TEST_PASSWORD } });
   expect(res.status(), await res.text()).toBe(201);
   await seed(api);
+
+  // The seed leaves spools running low, and the server turns that into
+  // notifications on its next tick, up to 20 s later. Wait for them, or the bell
+  // in the top bar shows a count on some pages of one run and not of the next.
+  // Wait for the exact number: a tick that falls mid-seed sees only some spools
+  // and leaves the rest to the next one. Two: spool #3 is due for drying and #4
+  // is nearly empty. Update it when the seed changes. (The update check, which
+  // would add a third, is off for this instance; see docker-compose.yml.)
+  await expect
+    .poll(
+      async () => {
+        const summary = await api.get("/api/v1/notification/summary");
+        return ((await summary.json()) as { unread: number }).unread;
+      },
+      { message: "notifications for the seeded spools", intervals: [1_000], timeout: 45_000 },
+    )
+    .toBe(2);
 });
 
 test("screenshot: sign-in", async ({ page }) => {
@@ -142,7 +162,7 @@ const PAGES = [
   { path: "/migrate", name: "migrate" },
 ];
 
-// The app shell (logo) paints before any data arrives, and Argos only waits for
+// The app shell (logo) paints before any data arrives, and shoot() only waits for
 // aria-busy, fonts and images, so shoot only once the API has been quiet for a
 // moment. Otherwise the first shot of a page catches it mid-load (an empty
 // Library list) and the Registered blanking in snap() misses fields not yet rendered.

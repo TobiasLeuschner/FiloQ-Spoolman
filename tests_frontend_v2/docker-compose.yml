@@ -58,6 +58,9 @@ services:
     image: donkie/spoolman:test
     environment:
       - SPOOLMAN_AUTH_ENABLED=TRUE
+      # The update check adds an "Update available" notification whenever a newer
+      # release exists, which would change the bell's count in the screenshots.
+      - SPOOLMAN_UPDATE_CHECK=FALSE
       - SPOOLMAN_LOGGING_LEVEL=INFO
       - TZ=Europe/Stockholm
     ports:

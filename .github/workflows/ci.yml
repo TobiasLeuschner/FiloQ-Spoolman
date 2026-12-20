@@ -416,8 +416,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # Argos authenticates via OIDC; fork PRs get no id-token and fall back to tokenless upload.
-      id-token: write
+      # The visual comparison is reported as the "visual-regression" commit status.
+      statuses: write
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -437,7 +437,7 @@ jobs:
       - name: Install node
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24'
+          node-version: '26'  # the Visual Regression Tracker SDK needs 26
 
       - name: Install Playwright
         run: |
@@ -449,42 +449,71 @@ jobs:
         run: docker compose -f tests_frontend_v2/docker-compose.yml up -d --wait
 
       # Screenshots first: they seed a fixed dataset and need the database empty.
-      # The Argos reporter uploads them and posts the visual diff on the PR. Not on
-      # tags: Argos needs a branch, and master already uploaded the same commit.
+      # They go to the self-hosted Visual Regression Tracker (VRT), which compares
+      # them with the approved ones of master. Not on tags: master already uploaded
+      # the same commit. (Same-repo pull requests are tested by the push run.)
+      # Set the repository variable VRT_ENABLED=true and the secrets VRT_APIURL and
+      # VRT_APIKEY to turn it on; see tests_frontend_v2/VISUAL_TESTING.md. Fork pull
+      # requests get no secrets and only keep the screenshots as an artifact.
       - name: Take client_v2 screenshots
         env:
-          # Argos is optional in this fork: link the repo on argos-ci.com and set the
-          # repository variable ARGOS_ENABLED=true to upload the screenshots. The
-          # project token (secret ARGOS_TOKEN) is used when set; without it the
-          # reporter authenticates via OIDC, which needs the repo linked in Argos.
-          ARGOS_UPLOAD: ${{ vars.ARGOS_ENABLED == 'true' && !startsWith(github.ref, 'refs/tags/') && '1' || '' }}
-          ARGOS_TOKEN: ${{ secrets.ARGOS_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VRT_ENABLED: ${{ vars.VRT_ENABLED == 'true' && !startsWith(github.ref, 'refs/tags/') && '1' || '' }}
+          VRT_APIURL: ${{ secrets.VRT_APIURL }}
+          VRT_APIKEY: ${{ secrets.VRT_APIKEY }}
+          VRT_PROJECT: ${{ vars.VRT_PROJECT || 'FiloQ Spoolman' }}
+          VRT_BRANCHNAME: ${{ github.head_ref || github.ref_name }}
+          VRT_SOURCEBRANCH: master
+          VRT_CIBUILDID: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           cd tests_frontend_v2
+          if [ -n "$VRT_ENABLED" ] && [ -n "$VRT_APIURL" ] && [ -n "$VRT_APIKEY" ]; then
+            export VRT_UPLOAD=1
+          fi
           npx playwright test --project screenshots
 
-      # The same screenshots as a download, so they can be looked at without Argos.
-      # Under CI the Argos reporter keeps them as test attachments, named
-      # argos-screenshot-screenshots-<name>-<hash>.png; collect them under plain names.
-      - name: Collect client_v2 screenshots
-        if: ${{ !cancelled() }}
+      # One commit status for the whole comparison, linking to the first screen that
+      # waits for review. After approving in VRT, re-run this job to turn it green.
+      - name: Report visual changes
+        if: ${{ !cancelled() && hashFiles('tests_frontend_v2/vrt-results.jsonl') != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           cd tests_frontend_v2
-          mkdir -p screenshots-ci
-          for f in test-results/*/attachments/argos-screenshot-*.png; do
-            [ -e "$f" ] || continue
-            name=$(basename "$f" | sed -E 's/^argos-screenshot-screenshots-//; s/-[0-9a-f]{40}\.png$/.png/')
-            cp "$f" "screenshots-ci/$name"
-          done
-          ls screenshots-ci | wc -l
+          total=$(wc -l < vrt-results.jsonl | tr -d ' ')
+          changed=$(jq -s '[.[] | select(.status == "unresolved")] | length' vrt-results.jsonl)
+          new=$(jq -s '[.[] | select(.status == "new")] | length' vrt-results.jsonl)
+          rejected=$(jq -s '[.[] | select(.status == "failed")] | length' vrt-results.jsonl)
+          first=$(jq -rs '[.[] | select(.status == "unresolved" or .status == "new" or .status == "failed")][0].url // empty' vrt-results.jsonl)
+          {
+            echo "### Visual comparison"
+            echo
+            echo "$total screenshots: $changed changed, $new new, $rejected rejected."
+            echo
+            echo "| Screen | Viewport | Status | Diff |"
+            echo "|---|---|---|---|"
+            jq -r 'select(.status != "ok" and .status != "approved" and .status != "autoApproved")
+              | "| [\(.name)](\(.url)) | \(.viewport) | \(.status) | \((.diffPercent // 0) * 100 | round / 100)% |"' vrt-results.jsonl
+          } >> "$GITHUB_STEP_SUMMARY"
+          # The same in the log, which outlives the summary page and is easier to fetch.
+          echo "$total screenshots: $changed changed, $new new, $rejected rejected."
+          jq -r 'select(.status != "ok" and .status != "approved" and .status != "autoApproved")
+            | "\(.status)\t\((.diffPercent // 0) * 1000 | round / 1000)%\t\(.viewport)\t\(.name)"' vrt-results.jsonl
+          if [ $((changed + new + rejected)) -eq 0 ]; then
+            state=success; description="$total screenshots match"
+          else
+            state=failure; description="$changed changed, $new new, $rejected rejected: review in VRT"
+          fi
+          args=(-f state="$state" -f context=visual-regression -f description="$description")
+          [ -n "$first" ] && args+=(-f target_url="$first")
+          gh api "repos/${{ github.repository }}/statuses/$SHA" "${args[@]}" > /dev/null
 
       - name: Upload client_v2 screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: client_v2-screenshots
-          path: tests_frontend_v2/screenshots-ci/
+          path: tests_frontend_v2/screenshots/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -802,14 +831,16 @@ jobs:
             const failed = failures.length > 0;
             const marker = '<!-- filoq-ci-summary -->';
 
-            // Argos reports through a commit status. Its own comment has the details;
-            // here it only counts towards the verdict. Pending and absent are not a "no".
-            const { data: statuses } = await github.rest.repos.getCombinedStatusForRef({
-              owner, repo, ref: context.sha
-            });
-            const argos = statuses.statuses.find((s) => s.context.startsWith('argos'));
-
             for (const pr of prs) {
+              // The visual comparison reports through the "visual-regression" commit
+              // status on the pull request's head (see test-frontend-v2); its job
+              // summary has the details. Here it only counts towards the verdict.
+              // Absent (VRT off, or a fork) is not a "no".
+              const { data: statuses } = await github.rest.repos.getCombinedStatusForRef({
+                owner, repo, ref: pr.head.sha
+              });
+              const visual = statuses.statuses.find((s) => s.context === 'visual-regression');
+
               // GitHub works out mergeability in the background: null means not yet.
               let mergeable = null;
               for (let i = 0; i < 5 && mergeable === null; i++) {
@@ -819,15 +850,14 @@ jobs:
               const blockers = [];
               if (failed) blockers.push('tests failed');
               if (mergeable === false) blockers.push(`merge conflicts with \`${pr.base.ref}\``);
-              if (argos?.state === 'failure' || argos?.state === 'error') {
-                blockers.push(`visual changes to review in [Argos](${argos.target_url})`);
+              if (visual?.state === 'failure' || visual?.state === 'error') {
+                blockers.push(`visual changes to review in [VRT](${visual.target_url})`);
               }
               const notes = [];
               if (mergeable === null) notes.push('GitHub has not finished checking for conflicts');
-              if (argos?.state === 'pending') notes.push(`[Argos](${argos.target_url}) is still comparing screenshots`);
               const verdict = blockers.length
                 ? `### ⛔ Not ready to merge: ${blockers.join(', ')}`
-                : `### 🟢 Safe to merge: all tests passed${mergeable ? ', no conflicts' : ''}${argos?.state === 'success' ? ', no unreviewed visual changes' : ''}`;
+                : `### 🟢 Safe to merge: all tests passed${mergeable ? ', no conflicts' : ''}${visual?.state === 'success' ? ', no unreviewed visual changes' : ''}`;
 
               const body = [
                 marker,
