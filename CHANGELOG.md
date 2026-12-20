@@ -5,6 +5,11 @@ This file collects what is not released yet.
 
 ## Unreleased
 
+### Added
+
+- Add spool: a new "Add & print label" button creates the spools and opens the label page's Print tab
+  with exactly those spools selected, so the labels can be printed right away.
+
 ### Fixed
 
 - Sign-in: when the browser sends an API key by itself, the web client now runs as the signed-in user

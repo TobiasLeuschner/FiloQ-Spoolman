@@ -1,5 +1,7 @@
 {
     "add.addAndNew": "Add & new",
+    "add.addAndPrint_one": "Add & print label",
+    "add.addAndPrint_other": "Add & print {{count}} labels",
     "add.addN_one": "Add {{count}} spool",
     "add.addN_other": "Add {{count}} spools",
     "add.adding": "Adding...",
