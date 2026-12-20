@@ -9,6 +9,8 @@ This file collects what is not released yet.
 
 - Add spool: a new "Add & print label" button creates the spools and opens the label page's Print tab
   with exactly those spools selected, so the labels can be printed right away.
+- Labels: opening the label page to print spools when no label design exists yet now offers the
+  design picker at once, and stays on the Print tab with those spools selected once a design is picked.
 
 ### Fixed
 

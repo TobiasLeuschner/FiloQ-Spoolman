@@ -40,6 +40,10 @@
 		void labelDesigns.load().then(() => {
 			if (selectedId === null && labelDesigns.designs.length > 0) {
 				selectDesign(labelDesigns.designs[0].id);
+			} else if (labelDesigns.designs.length === 0 && untrack(() => preselected).length > 0) {
+				// Sent here to print (e.g. "Add & print label") with nothing to print with
+				// yet: offer the design picker at once instead of a blank page.
+				pickerOpen = true;
 			}
 		});
 	});
@@ -85,7 +89,9 @@
 		await guarded('create', async () => {
 			const d = await labelDesigns.create(preset ? { preset, name: presetName(preset) } : undefined);
 			selectDesign(d.id);
-			tab = 'design';
+			// With spools waiting to be printed, stay on Print: the new design is a
+			// ready-to-use default, and the Design tab is one click away.
+			tab = preselected.length > 0 ? 'print' : 'design';
 		});
 	}
 	async function duplicate() {
