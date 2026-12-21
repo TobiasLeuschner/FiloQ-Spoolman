@@ -192,6 +192,17 @@ def target(config: Config, name: str) -> targets.Target:
     return targets.TARGETS[name](values, secrets or {})
 
 
+def unsaved_target(config: Config, name: str, values: dict[str, Any], secrets: dict[str, Any]) -> targets.Target:
+    """Build a target from settings not saved yet; empty credentials fall back to the stored ones."""
+    if name not in REMOTE_TARGETS:
+        raise BackupError(f"{name} cannot be tested with other settings.")
+    cls = targets.TARGETS[name]
+    stored = config.secrets.get(name) if isinstance(config.secrets.get(name), dict) else {}
+    given = {k: v for k, v in secrets.items() if k in cls.secret_keys and v not in (None, "")}
+    merged = {**(stored or {}), **given}
+    return cls(cls.validate(values, merged), merged)
+
+
 # Making a backup.
 
 
