@@ -5,10 +5,6 @@ This file collects what is not released yet.
 
 ## Unreleased
 
-### Fixed
-
-- Labels: a filament without a print temperature no longer prints "0 °C". An unset nozzle or bed
-  temperature counts as missing, so a block like `{Nozzle {filament.nozzleTemp} °C}` is left out.
-- Backups: "Test connection" tests what the form shows, before saving. It used to test the saved
-  settings, so a new or changed S3, WebDAV or FTP target failed until it was saved. An empty
-  password field still means the stored password.
+Nothing yet. Testing backup targets before saving and labels without "0 °C" were released in
+[v0.35.1](https://github.com/TobiasLeuschner/FiloQ-Spoolman/releases/tag/v0.35.1), QR codes that open the FiloQ app
+in [v0.35.0](https://github.com/TobiasLeuschner/FiloQ-Spoolman/releases/tag/v0.35.0).
