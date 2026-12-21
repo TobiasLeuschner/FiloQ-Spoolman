@@ -23,8 +23,11 @@
 	import { isAbortError } from '$lib/api/http';
 	import { getLocationIds, type LocationRef } from '$lib/api/locations';
 	import { inventory } from '$lib/stores/inventory.svelte';
+	import { toasts } from '$lib/stores/toasts.svelte';
+	import { linkTag } from '$lib/api/tags';
+	import { ensureQrCodes, QR_TAG_FORMAT, spoolQrCode } from '$lib/labels/appLink';
 	import { settings } from '$lib/stores/settings.svelte';
-	import type { Spool, Filament } from '$lib/types';
+	import type { Spool, Filament, Tag } from '$lib/types';
 	import * as m from '$lib/paraglide/messages';
 
 	interface Props {
@@ -387,11 +390,40 @@
 	let previewW = $state(0);
 	const previewFitW = $derived(previewW > 0 ? Math.min(PREVIEW_W, previewW) : PREVIEW_W);
 
+	/**
+	 * The bindings to print or save. A spool design whose QR code opens the FiloQ
+	 * app first gives each spool without one its own code (linked as a tag), so
+	 * the labels carry it; a spool that can't get one keeps the default code.
+	 */
+	async function outputBindings(): Promise<LabelBinding[]> {
+		const wantsCodes = design.elements.some((e) => e.type === 'qr' && e.encoding === 'app');
+		if (kind !== 'spool' || !wantsCodes) return bindings;
+		// The inventory learns about a new tag through live sync, a moment later: a
+		// code linked by the previous print counts already, so a second print right
+		// after doesn't link another one.
+		const spools = bindings
+			.map((b) => b.spool)
+			.filter((s): s is Spool => !!s)
+			.map((s) => {
+				const linked = linkedCodes.get(s.id);
+				return linked && !spoolQrCode(s.tags) ? { ...s, tags: [...s.tags, linked] } : s;
+			});
+		const { spools: withCodes, failed } = await ensureQrCodes(spools, async (id, code) => {
+			const tag = await linkTag({ kind: 'spool', id }, code, QR_TAG_FORMAT);
+			linkedCodes.set(id, tag);
+			return tag;
+		});
+		if (failed > 0) toasts.error(m['labels.appCodesFailed']({ count: failed }));
+		return withCodes.map(bindingFor);
+	}
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
+	const linkedCodes = new Map<number, Tag>();
+
 	async function doPrint() {
 		if (bindings.length === 0) return;
 		printing = true;
 		try {
-			await printLabels({ design, bindings, layout, baseUrl: settings.baseUrl });
+			await printLabels({ design, bindings: await outputBindings(), layout, baseUrl: settings.baseUrl });
 		} catch (e) {
 			console.error('Print failed', e);
 		} finally {
@@ -407,7 +439,7 @@
 		if (bindings.length === 0) return;
 		saving = true;
 		try {
-			await exportLabels({ design, bindings, layout, baseUrl: settings.baseUrl });
+			await exportLabels({ design, bindings: await outputBindings(), layout, baseUrl: settings.baseUrl });
 		} catch (e) {
 			console.error('Label export failed', e);
 		} finally {

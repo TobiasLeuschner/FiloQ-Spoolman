@@ -40,8 +40,11 @@ export interface QrElement extends BaseElement {
 	 * `custom` → the user's {@link urlTemplate} with `{id}` substituted; lets a
 	 * printed QR point at a third-party scanner/app or a different host. Such a
 	 * code won't round-trip back into Spoolman's own scanner.
+	 * `app` → `https://filoq.de/t/<code>`, the spool's own code (see
+	 * $lib/labels/appLink): the phone's camera opens the FiloQ app. Spool labels
+	 * only; a filament or location label, or a spool without a code, gets `scheme`.
 	 */
-	encoding: 'scheme' | 'url' | 'custom';
+	encoding: 'scheme' | 'url' | 'custom' | 'app';
 	/**
 	 * Template used when `encoding === 'custom'`. `{id}` is replaced with the
 	 * label's subject id, and label fields like `{filament.id}` are resolved too.

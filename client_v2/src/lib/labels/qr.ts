@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import type { QrElement, LabelKind } from './types';
 import { resolveTemplate, type LabelBinding } from './template';
+import { APP_LINK_PLACEHOLDER, appLinkUrl, spoolQrCode } from './appLink';
 
 // QR content + geometry. The QR encodes a link back to the label's subject — a
 // spool for spool labels, a filament for filament labels. The first two forms are
@@ -10,6 +11,8 @@ import { resolveTemplate, type LabelBinding } from './template';
 //            (opens in a browser)
 // A location's id is its stable number from /location-id, not its name, so a
 // label survives the location being renamed.
+//   app    → https://filoq.de/t/<code>: the spool's own code, opens the FiloQ
+//            phone app ($lib/labels/appLink). Spool labels only.
 //   custom → the element's urlTemplate                 (user-supplied, {id} and
 //            label fields like {filament.id} substituted)
 // A custom target is meant for a third-party app or host and won't scan back
@@ -28,6 +31,14 @@ export function qrContent(
 	ctx: QrContext,
 	binding?: LabelBinding
 ): string {
+	if (el.encoding === 'app') {
+		// The code comes from the spool's tags, linked before printing. Without one
+		// (a filament or location label, or linking failed) the compact form,
+		// which the scanners still read.
+		const code = (ctx.kind ?? 'spool') === 'spool' ? spoolQrCode(binding?.spool?.tags ?? []) : undefined;
+		if (code) return appLinkUrl(code);
+		return `WEB+SPOOLMAN:${schemePrefix(ctx)}-${id}`;
+	}
 	const content = qrTemplate(el, ctx).replace('{id}', String(id));
 	// A custom target can also reference label fields, e.g. a spool label whose QR
 	// opens the filament page via {filament.id} (#1152).
@@ -44,6 +55,11 @@ export function qrTemplate(el: QrElement, ctx: QrContext): string {
 	}
 	if (el.encoding === 'url') {
 		return `${webRoot(ctx)}/${showPath(ctx)}/show/{id}`;
+	}
+	if (el.encoding === 'app' && (ctx.kind ?? 'spool') === 'spool') {
+		// No `{id}` in it: a placeholder of the real code's length, so the preview
+		// has the density that prints.
+		return APP_LINK_PLACEHOLDER;
 	}
 	return `WEB+SPOOLMAN:${schemePrefix(ctx)}-{id}`;
 }
