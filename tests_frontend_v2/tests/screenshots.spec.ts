@@ -46,58 +46,21 @@ async function signIn(page: Page): Promise<void> {
   await page.context().addCookies(cookies);
 }
 
-async function post<T = { id: number }>(
-  request: APIRequestContext,
-  path: string,
-  data: object,
-): Promise<T> {
-  const res = await request.post(`/api/v1/${path}`, {
-    data,
-    headers: await csrfHeader(),
-  });
+async function post<T = { id: number }>(request: APIRequestContext, path: string, data: object): Promise<T> {
+  const res = await request.post(`/api/v1/${path}`, { data, headers: await csrfHeader() });
   expect(res.ok(), `POST ${path}: ${await res.text()}`).toBeTruthy();
   return res.json();
 }
 
 async function seed(request: APIRequestContext): Promise<void> {
-  const prusa = await post(request, "vendor", {
-    name: "Prusament",
-    empty_spool_weight: 193,
-  });
-  const polymaker = await post(request, "vendor", {
-    name: "Polymaker",
-    empty_spool_weight: 140,
-  });
+  const prusa = await post(request, "vendor", { name: "Prusament", empty_spool_weight: 193 });
+  const polymaker = await post(request, "vendor", { name: "Polymaker", empty_spool_weight: 140 });
 
   const filaments = [
-    {
-      vendor_id: prusa.id,
-      name: "Galaxy Black",
-      material: "PLA",
-      color_hex: "1A1A1A",
-      density: 1.24,
-    },
-    {
-      vendor_id: prusa.id,
-      name: "Jet Orange",
-      material: "PETG",
-      color_hex: "F26722",
-      density: 1.27,
-    },
-    {
-      vendor_id: polymaker.id,
-      name: "PolyTerra Sakura Pink",
-      material: "PLA",
-      color_hex: "F4A7B9",
-      density: 1.24,
-    },
-    {
-      vendor_id: polymaker.id,
-      name: "PolyLite Teal",
-      material: "ABS",
-      color_hex: "008080",
-      density: 1.04,
-    },
+    { vendor_id: prusa.id, name: "Galaxy Black", material: "PLA", color_hex: "1A1A1A", density: 1.24 },
+    { vendor_id: prusa.id, name: "Jet Orange", material: "PETG", color_hex: "F26722", density: 1.27 },
+    { vendor_id: polymaker.id, name: "PolyTerra Sakura Pink", material: "PLA", color_hex: "F4A7B9", density: 1.24 },
+    { vendor_id: polymaker.id, name: "PolyLite Teal", material: "ABS", color_hex: "008080", density: 1.04 },
     {
       vendor_id: polymaker.id,
       name: "Dual Silk Sunrise",
@@ -110,44 +73,16 @@ async function seed(request: APIRequestContext): Promise<void> {
 
   const ids: number[] = [];
   for (const f of filaments) {
-    ids.push(
-      (await post(request, "filament", { diameter: 1.75, weight: 1000, ...f }))
-        .id,
-    );
+    ids.push((await post(request, "filament", { diameter: 1.75, weight: 1000, ...f })).id);
   }
 
   const spools = [
     { filament_id: ids[0], used_weight: 0, location: "Shelf A" },
-    {
-      filament_id: ids[0],
-      used_weight: 640,
-      lot_nr: "LOT-2026-0915-A7",
-      location: "Printer 1",
-      first_used: USED_AT,
-      last_used: USED_AT,
-    },
-    {
-      filament_id: ids[1],
-      used_weight: 120,
-      location: "Shelf A",
-      first_used: USED_AT,
-      last_used: USED_AT,
-    },
-    {
-      filament_id: ids[2],
-      used_weight: 910,
-      location: "Dry box",
-      first_used: USED_AT,
-      last_used: USED_AT,
-    },
+    { filament_id: ids[0], used_weight: 640, lot_nr: "LOT-2026-0915-A7", location: "Printer 1", first_used: USED_AT, last_used: USED_AT },
+    { filament_id: ids[1], used_weight: 120, location: "Shelf A", first_used: USED_AT, last_used: USED_AT },
+    { filament_id: ids[2], used_weight: 910, location: "Dry box", first_used: USED_AT, last_used: USED_AT },
     { filament_id: ids[3], used_weight: 0, location: "Shelf B" },
-    {
-      filament_id: ids[4],
-      used_weight: 300,
-      location: "Printer 2",
-      first_used: USED_AT,
-      last_used: USED_AT,
-    },
+    { filament_id: ids[4], used_weight: 300, location: "Printer 2", first_used: USED_AT, last_used: USED_AT },
   ];
   for (const s of spools) await post(request, "spool", s);
 }
@@ -159,10 +94,7 @@ async function snap(page: Page, name: string): Promise<void> {
   await page.evaluate(() => {
     document.querySelectorAll(".k").forEach((k) => {
       if (k.textContent?.trim() === "Registered") {
-        (k.nextElementSibling as HTMLElement | null)?.style.setProperty(
-          "visibility",
-          "hidden",
-        );
+        (k.nextElementSibling as HTMLElement | null)?.style.setProperty("visibility", "hidden");
       }
     });
     // The footer shows the app version, which changes with every release and
@@ -184,9 +116,7 @@ async function snap(page: Page, name: string): Promise<void> {
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
-  api = await playwrightRequest.newContext({
-    baseURL: test.info().project.use.baseURL,
-  });
+  api = await playwrightRequest.newContext({ baseURL: test.info().project.use.baseURL });
   await startVisual();
 });
 
@@ -197,15 +127,11 @@ test.afterAll(async () => {
 
 test("screenshot: setup", async ({ page }) => {
   await page.goto("/");
-  await expect(
-    page.getByText("Claim this FiloQ Spoolman instance"),
-  ).toBeVisible();
+  await expect(page.getByText("Claim this FiloQ Spoolman instance")).toBeVisible();
   await snap(page, "setup");
 
   // Claim the instance with the default test login, then seed as its owner.
-  const res = await api.post("/api/v1/auth/setup", {
-    data: { username: TEST_USERNAME, password: TEST_PASSWORD },
-  });
+  const res = await api.post("/api/v1/auth/setup", { data: { username: TEST_USERNAME, password: TEST_PASSWORD } });
   expect(res.status(), await res.text()).toBe(201);
   await seed(api);
 
@@ -222,11 +148,7 @@ test("screenshot: setup", async ({ page }) => {
         const summary = await api.get("/api/v1/notification/summary");
         return ((await summary.json()) as { unread: number }).unread;
       },
-      {
-        message: "notifications for the seeded spools",
-        intervals: [1_000],
-        timeout: 45_000,
-      },
+      { message: "notifications for the seeded spools", intervals: [1_000], timeout: 45_000 },
     )
     .toBe(2);
 });
@@ -271,10 +193,7 @@ async function gotoSettled(page: Page, path: string): Promise<void> {
   await expectAppShell(page);
   quietSince = Math.max(quietSince, Date.now());
   await expect
-    .poll(() => inflight === 0 && Date.now() - quietSince >= 300, {
-      intervals: [50],
-      timeout: 15_000,
-    })
+    .poll(() => inflight === 0 && Date.now() - quietSince >= 300, { intervals: [50], timeout: 15_000 })
     .toBe(true);
 }
 
@@ -294,23 +213,13 @@ test("screenshot: filament print picker", async ({ page }) => {
     const offset = Number(url.searchParams.get("offset") ?? 0);
     const limit = Number(url.searchParams.get("limit"));
     const filaments = Array.from({ length: 101 }, (_, i) => ({
-      id: 101 - i,
-      name: `Print filament ${101 - i}`,
-      material: "PLA",
-      diameter: 1.75,
-      density: 1.24,
+      id: 101 - i, name: `Print filament ${101 - i}`, material: "PLA", diameter: 1.75, density: 1.24,
     }));
-    await route.fulfill({
-      json: filaments.slice(offset, offset + limit),
-      headers: { "X-Total-Count": "101" },
-    });
+    await route.fulfill({ json: filaments.slice(offset, offset + limit), headers: { "X-Total-Count": "101" } });
   });
   await gotoSettled(page, "/labels");
   await page.getByRole("button", { name: "New", exact: true }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /^Default/ })
-    .click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Default/ }).click();
   await page.getByRole("button", { name: "Filament", exact: true }).click();
   await page.getByRole("button", { name: "Print", exact: true }).click();
   const picker = page.locator(".print-panel .col.spools");
@@ -325,24 +234,14 @@ test("screenshot: filament print picker", async ({ page }) => {
 // sign-in on, so the top bar carries its full set of controls (bell, account, sign-out).
 // One control too wide for a phone makes the whole page scroll sideways, which a
 // screenshot cut to the viewport does not show.
-test("no page scrolls sideways, on a phone or a small laptop", async ({
-  page,
-}) => {
+test("no page scrolls sideways, on a phone or a small laptop", async ({ page }) => {
   await signIn(page);
-  const paths = [
-    ...PAGES.map((p) => p.path),
-    "/statistics",
-    "/notifications",
-    "/data",
-    "/backups",
-  ];
+  const paths = [...PAGES.map((p) => p.path), "/statistics", "/notifications", "/data", "/backups"];
   for (const width of [320, 390, 1100]) {
     await page.setViewportSize({ width, height: 800 });
     for (const path of paths) {
       await gotoSettled(page, path);
-      const scrollWidth = await page.evaluate(
-        () => document.documentElement.scrollWidth,
-      );
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
       expect(scrollWidth, `${path} at ${width}px`).toBeLessThanOrEqual(width);
     }
   }
