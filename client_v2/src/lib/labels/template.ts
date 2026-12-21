@@ -44,6 +44,16 @@ function fmtNum(n: number | undefined | null): string | null {
 	return String(Math.round(n * 100) / 100);
 }
 
+/**
+ * A print temperature, or null when it isn't set. The filament model stores an
+ * unset temperature as 0 (and the library shows 0 as "not set"), so 0 counts as
+ * missing here too: `{Nozzle {filament.nozzleTemp} °C}` drops out instead of
+ * printing "Nozzle 0 °C".
+ */
+function fmtTemp(n: number | undefined | null): string | null {
+	return n ? fmtNum(n) : null;
+}
+
 /** Curated fixed-field resolvers keyed by placeholder path. */
 const RESOLVERS: Record<string, (b: LabelBinding) => string | number | null | undefined> = {
 	'spool.id': (b) => b.spool?.id,
@@ -69,8 +79,8 @@ const RESOLVERS: Record<string, (b: LabelBinding) => string | number | null | un
 	'filament.weight': (b) => fmtNum(b.filament?.weight),
 	'filament.spoolWeight': (b) => fmtNum(b.filament?.spoolWeight),
 	'filament.price': (b) => fmtNum(b.filament?.price ?? undefined),
-	'filament.nozzleTemp': (b) => fmtNum(b.filament?.nozzleTemp),
-	'filament.bedTemp': (b) => fmtNum(b.filament?.bedTemp),
+	'filament.nozzleTemp': (b) => fmtTemp(b.filament?.nozzleTemp),
+	'filament.bedTemp': (b) => fmtTemp(b.filament?.bedTemp),
 	'filament.color': (b) => b.filament?.colors[0],
 	'filament.articleNumber': (b) => b.filament?.articleNumber,
 	'filament.comment': (b) => b.filament?.comment,
