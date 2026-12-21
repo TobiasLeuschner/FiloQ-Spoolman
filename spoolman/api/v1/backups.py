@@ -73,6 +73,17 @@ class BackupConfigIn(BaseModel):
     )
 
 
+class TestIn(BaseModel):
+    config: dict[str, Any] | None = Field(
+        None,
+        description="The target's settings to test instead of the saved ones, e.g. from a form not saved yet.",
+    )
+    secrets: dict[str, Any] = Field(
+        default_factory=dict,
+        description="The target's credentials to test with. Left out or empty: the stored ones are used.",
+    )
+
+
 class CreateIn(BaseModel):
     note: str | None = Field(None, max_length=256)
 
@@ -192,16 +203,28 @@ async def put_config(
 @router.post(
     "/targets/{name}/test",
     name="Test a backup target",
-    description="Lists the target's backups, which needs working credentials.",
+    description=(
+        "Lists the target's backups, which needs working credentials. With a body, tests the given settings "
+        "(not saved) and falls back to the stored credentials for any left empty."
+    ),
     responses={404: {"model": Message}},
     dependencies=[Depends(require_admin())],
 )
-async def test_target(db: Annotated[AsyncSession, Depends(get_db_session)], name: str) -> dict[str, Any]:
+async def check_target(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    name: str,
+    body: TestIn | None = None,
+) -> dict[str, Any]:
     if name not in targets.TARGETS:
         raise ItemNotFoundError(f"No target {name}.")
+    config = await service.load_config(db)
     try:
-        files = await service.target(await service.load_config(db), name).list()
-    except (targets.TargetError, service.BackupError) as exc:
+        if body is not None and body.config is not None:
+            target = service.unsaved_target(config, name, body.config, body.secrets)
+        else:
+            target = service.target(config, name)
+        files = await target.list()
+    except (ValueError, targets.TargetError, service.BackupError) as exc:
         return {"ok": False, "error": str(exc)}
     return {"ok": True, "files": len(files)}
 

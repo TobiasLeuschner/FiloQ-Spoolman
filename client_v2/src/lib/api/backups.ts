@@ -106,8 +106,12 @@ export const status = (signal?: AbortSignal) =>
 export const getConfig = (signal?: AbortSignal) => getJson<ConfigResponse>('/backups/config', {}, signal);
 export const saveConfig = (config: Partial<BackupConfig>, secrets: SecretsPatch) =>
 	putJson<ConfigResponse>('/backups/config', { config, secrets });
-export const testTarget = (name: RemoteTarget) =>
-	postJson<{ ok: boolean; error?: string | null }>(`/backups/targets/${name}/test`, {});
+/** Tests the given settings (not saved yet); empty credentials fall back to the stored ones. */
+export const testTarget = (name: RemoteTarget, config?: object, secrets: Record<string, string> = {}) =>
+	postJson<{ ok: boolean; error?: string | null }>(
+		`/backups/targets/${name}/test`,
+		config ? { config, secrets } : {}
+	);
 
 export async function list(limit: number, offset: number, signal?: AbortSignal) {
 	const page = await getList('/backups', { limit, offset }, signal);

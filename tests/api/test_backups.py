@@ -432,3 +432,39 @@ async def test_webdav_listing_and_fetch(api: httpx.AsyncClient, remote: FakeRemo
 
     bad = await api.post("/backups/remote/webdav/fetch", json={"name": "../../etc/passwd"})
     assert bad.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_target_test_uses_the_unsaved_form(api: httpx.AsyncClient, remote: FakeRemote):
+    """The form is tested as it is, before saving; an empty password means the stored one."""
+    not_saved = await api.post(
+        "/backups/targets/webdav/test",
+        json={"config": {"url": "https://nas.example.com/dav/new", "username": "me"}, "secrets": {"password": "pw-1"}},
+    )
+    assert not_saved.json() == {"ok": True, "files": 0}
+    assert remote.calls[-1][1] == "https://nas.example.com/dav/new/"
+
+    await api.put(
+        "/backups/config",
+        json={
+            "config": {"webdav": {"url": "https://nas.example.com/dav/old", "username": "me"}},
+            "secrets": {"webdav": {"password": "stored-pass"}},
+        },
+    )
+    changed = await api.post(
+        "/backups/targets/webdav/test",
+        json={
+            "config": {"url": "https://nas.example.com/dav/changed", "username": "other"},
+            "secrets": {"password": ""},
+        },
+    )
+    assert changed.json()["ok"] is True
+    _, url, kwargs = remote.calls[-1]
+    assert url == "https://nas.example.com/dav/changed/"
+    expected = httpx.BasicAuth("other", "stored-pass")._auth_header  # noqa: SLF001
+    assert kwargs["auth"]._auth_header == expected  # noqa: SLF001
+    saved = (await api.get("/backups/config")).json()["config"]["webdav"]
+    assert saved["url"] == "https://nas.example.com/dav/old/", "testing saves nothing"
+
+    bad = await api.post("/backups/targets/webdav/test", json={"config": {"url": "http://169.254.169.254/"}})
+    assert bad.json()["ok"] is False

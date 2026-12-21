@@ -119,7 +119,17 @@
 	async function test(name: api.RemoteTarget) {
 		testing = name;
 		try {
-			const res = await api.testTarget(name);
+			// What the form shows now, saved or not.
+			const res =
+				name === 's3'
+					? await api.testTarget('s3', s3, { access_key: secrets.access_key, secret_key: secrets.secret_key })
+					: name === 'webdav'
+						? await api.testTarget('webdav', webdav, { password: secrets.password })
+						: await api.testTarget(
+								'ftp',
+								{ ...ftp, port: Number(ftp.port) },
+								{ password: secrets.ftp_password }
+							);
 			if (res.ok) toasts.success(m['backups.settings.testOk']());
 			else toasts.error(m['backups.settings.testFailed']({ error: res.error ?? '' }));
 		} catch (err) {
