@@ -97,6 +97,15 @@ async function snap(page: Page, name: string): Promise<void> {
         (k.nextElementSibling as HTMLElement | null)?.style.setProperty("visibility", "hidden");
       }
     });
+    // The footer shows the app version, which changes with every release and
+    // would flag every page. Pin it to a fixed text of the same shape.
+    const footer = document.querySelector("footer .version");
+    if (footer) {
+      const walker = document.createTreeWalker(footer, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        n.textContent = n.textContent!.replace(/v\d+\.\d+\.\d+\S*/, "v0.0.0");
+      }
+    }
   });
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
