@@ -3,6 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { parseSpoolCode, type ScannedRef } from '$lib/utils/spoolCode';
+	import { parseAppLink } from '$lib/labels/appLink';
+	import { findTagHolder } from '$lib/api/tags';
 	import { resolveLocationCode } from '$lib/locations/codes';
 	import { locationHref } from '$lib/library/params';
 	import {
@@ -82,6 +84,11 @@
 	// Library; a location code opens the spools stored there. Other codes are
 	// ignored so the camera keeps scanning.
 	function onDecode(result: QrScanner.ScanResult) {
+		const appCode = parseAppLink(result.data);
+		if (appCode) {
+			void openAppCode(appCode);
+			return;
+		}
 		const ref = parseSpoolCode(result.data);
 		if (ondecode) {
 			if (ref) ondecode(ref);
@@ -95,20 +102,52 @@
 		void openLocation(result.data, ref?.kind === 'location' ? ref.id : null);
 	}
 
+	// A FiloQ app code (or an NFC tag link printed as QR) names its spool through the
+	// tag table, so it needs one lookup; like location codes, one at a time, and a
+	// code that names nothing here is not asked about again.
+	async function openAppCode(code: string) {
+		if (lookingUp || unknownCodes.has(code)) return;
+		lookingUp = true;
+		try {
+			const holder = await findTagHolder(code);
+			if (!open) return;
+			const ref: ScannedRef | null =
+				holder?.kind === 'spool'
+					? { kind: 'spool', id: holder.spool.id }
+					: holder?.kind === 'filament'
+						? { kind: 'filament', id: Number(holder.filament.id) }
+						: null;
+			if (!ref) {
+				unknownCodes.add(code);
+				return;
+			}
+			if (ondecode) {
+				ondecode(ref);
+				return;
+			}
+			close();
+			goto(resolve(`/?sel=${ref.kind}:${ref.id}`));
+		} catch (e) {
+			console.error('Failed to look up a FiloQ app code', e);
+		} finally {
+			lookingUp = false;
+		}
+	}
+
 	// Location codes need the server: FiloQ Spoolman's label carries an id, the
 	// FiloQ app's code a name, and any other code may be one the app assigned to a
 	// location. The camera reads the same code many times a second, so one lookup
 	// runs at a time and a code that is no location is not asked about again.
 	let lookingUp = false;
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a lookup cache, never rendered
-	const notLocations = new Set<string>();
+	const unknownCodes = new Set<string>();
 	// A code assigned in the meantime counts the next time the scanner opens.
 	$effect(() => {
-		if (!open) notLocations.clear();
+		if (!open) unknownCodes.clear();
 	});
 	async function openLocation(raw: string, id: number | null) {
 		const text = raw.trim();
-		if (lookingUp || notLocations.has(text)) return;
+		if (lookingUp || unknownCodes.has(text)) return;
 		lookingUp = true;
 		try {
 			const name = await resolveLocationCode(text);
@@ -122,11 +161,11 @@
 				close();
 				goto(resolve(`/location/show/${id}`));
 			} else {
-				notLocations.add(text);
+				unknownCodes.add(text);
 			}
 		} catch (e) {
 			console.error('Location code lookup failed', e);
-			notLocations.add(text);
+			unknownCodes.add(text);
 		} finally {
 			lookingUp = false;
 		}

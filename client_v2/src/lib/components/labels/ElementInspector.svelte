@@ -94,6 +94,7 @@
 					<option value="scheme">{m['printing.qrcode.useHTTPUrl.options.default']()}</option>
 					<option value="url">{m['printing.qrcode.useHTTPUrl.options.url']()}</option>
 					<option value="custom">{m['printing.qrcode.useHTTPUrl.options.custom']()}</option>
+					<option value="app">{m['printing.qrcode.useHTTPUrl.options.app']()}</option>
 				</select>
 			</label>
 			{#if el.encoding === 'custom'}
@@ -112,6 +113,12 @@
 					{m['printing.qrcode.customUrl.fieldsHint']()} <code>{'{filament.id}'}</code>
 				</p>
 				<p class="hint">{m['printing.qrcode.customUrl.caveat']()}</p>
+			{:else if el.encoding === 'app'}
+				<p class="hint">
+					{kind === 'spool' || kind === undefined
+						? m['printing.qrcode.app.hint']()
+						: m['printing.qrcode.app.spoolOnly']()}
+				</p>
 			{:else}
 				<p class="hint">{m['printing.qrcode.useHTTPUrl.tooltip']()}</p>
 				<p class="hint">

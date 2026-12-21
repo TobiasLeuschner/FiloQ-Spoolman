@@ -7,6 +7,12 @@ describe('parseCountCode', () => {
 		expect(parseCountCode('https://spools.example/spool/show/7')).toEqual({ spool_id: 7 });
 	});
 
+	it('reads FiloQ app codes as the tag they are', () => {
+		expect(parseCountCode('https://filoq.de/t/0011223344556677?v=1')).toEqual({
+			tag_uid: '0011223344556677'
+		});
+	});
+
 	it('ignores filament codes, which name no spool', () => {
 		expect(parseCountCode('WEB+SPOOLMAN:F-3')).toBeNull();
 	});
