@@ -5,6 +5,10 @@ This file collects what is not released yet.
 
 ## Unreleased
 
-Nothing yet. The History page with the history of all spools was released in
-[v0.36.0](https://github.com/TobiasLeuschner/FiloQ-Spoolman/releases/tag/v0.36.0), testing backup targets before saving
-and labels without "0 °C" in [v0.35.1](https://github.com/TobiasLeuschner/FiloQ-Spoolman/releases/tag/v0.35.1).
+### Added
+
+- Write off the rest of a spool: with "Archive empty spools automatically" on, the new setting
+  "Write off the rest below" (`auto_archive_below_weight`, in grams) archives a spool as soon as
+  it falls below that weight. What is left on it is written off to 0 g, recorded in its history
+  as "Rest written off" (category correction, so it is not counted as consumption). 0 g keeps
+  the old behaviour. Clients detect it through the `write_off_remainder` capability.

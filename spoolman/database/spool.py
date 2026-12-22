@@ -1082,18 +1082,38 @@ def _remaining_weight(spool: models.Spool) -> float | None:
     return None if full_weight is None else full_weight - spool.used_weight
 
 
-async def _archive_if_emptied(db: AsyncSession, spool: models.Spool, previous_weight: float | None) -> None:
-    """Archive a spool that was just emptied, if auto_archive_empty_spools is on. Does not commit.
+async def _archive_limit(db: AsyncSession) -> float:
+    """Below how many grams a spool counts as used up: auto_archive_below_weight, at least empty."""
+    try:
+        limit = float(await db_setting.get_value(db, "auto_archive_below_weight") or 0)
+    except (TypeError, ValueError):
+        limit = 0
+    return max(EMPTY_WEIGHT, limit)
 
-    Only the step from something left to nothing left counts, so a spool that was empty
+
+async def _archive_if_emptied(db: AsyncSession, spool: models.Spool, previous_weight: float | None) -> None:
+    """Archive a spool that was just used up, if auto_archive_empty_spools is on. Does not commit.
+
+    Used up means below auto_archive_below_weight, or empty when that is 0. What is left on a
+    spool that falls below the limit is written off, so it reads 0 g; both the write-off and
+    the archiving are recorded in its history.
+
+    Only the step from at or above the limit to below it counts, so a spool that was below
     already is left alone: one that somebody unarchived must not disappear again. A spool
     whose full weight is unknown or zero has no remaining weight to go by and never counts.
     """
     remaining = _remaining_weight(spool)
     if spool.archived or remaining is None or previous_weight is None:
         return
-    if remaining < EMPTY_WEIGHT <= previous_weight and await db_setting.get_value(db, "auto_archive_empty_spools"):
-        spool.archived = True
+    if not await db_setting.get_value(db, "auto_archive_empty_spools"):
+        return
+    if not remaining < await _archive_limit(db) <= previous_weight:
+        return
+    if remaining >= EMPTY_WEIGHT:
+        spool.used_weight += remaining
+        await spool_event.record_write_off(db, spool, before=remaining)
+    spool.archived = True
+    await spool_event.record(db, spool, spool_event.ARCHIVED, spool_event.LIFECYCLE)
 
 
 async def update(
@@ -1135,12 +1155,13 @@ async def update(
             spool.extra.extend([models.SpoolField(key=k, value=v) for k, v in values.items() if v is not None])
         else:
             setattr(spool, k, v)
+    await spool_event.record_changes(db, spool, before)
     # Only a change to what was used can empty a spool. Its full weight is a correction, which
     # the web client saves while it is being typed: the "1" of "1000" must not archive it. An
-    # explicit archived in the same request has the last word.
+    # explicit archived in the same request has the last word. After record_changes, so that
+    # the change itself and the write-off it leads to are separate entries.
     if "archived" not in data and ("used_weight" in data or "remaining_weight" in data):
         await _archive_if_emptied(db, spool, previous_weight)
-    await spool_event.record_changes(db, spool, before)
     if not commit:
         await db.flush()
         return spool
@@ -1249,7 +1270,6 @@ async def use_weight(
     await use_weight_safe(db, spool_id, weight)
 
     spool = await get_by_id(db, spool_id)
-    was_archived = bool(spool.archived)
     remaining_after = _remaining_weight(spool)
     remaining_before = (
         None if remaining_after is None or used_before is None else remaining_after + (spool.used_weight - used_before)
@@ -1258,7 +1278,6 @@ async def use_weight(
     if spool.first_used is None:
         spool.first_used = datetime.utcnow().replace(microsecond=0)
     spool.last_used = datetime.utcnow().replace(microsecond=0)
-    await _archive_if_used_up(db, spool, weight)
 
     await spool_event.record_consumption(
         db,
@@ -1267,8 +1286,8 @@ async def use_weight(
         after=remaining_after,
         measured_gross=measured_gross,
     )
-    if spool.archived and not was_archived:
-        await spool_event.record(db, spool, spool_event.ARCHIVED, spool_event.LIFECYCLE)
+    # After the consumption, which records the weight before any rest is written off.
+    await _archive_if_used_up(db, spool, weight)
 
     await db.commit()
     await spool_changed(spool, EventType.UPDATED)

@@ -60,6 +60,12 @@
 		settings.setLowThreshold(thresholdStored);
 	}
 
+	function saveArchiveBelow(input: HTMLInputElement) {
+		const grams = Math.max(0, parseDecimal(input.value) ?? 0);
+		input.value = String(grams);
+		if (grams !== settings.autoArchiveBelow) trackSave(settings.setAutoArchiveBelow(grams));
+	}
+
 	let localeData = locales.map((code) => {
 		return {
 			code,
@@ -186,6 +192,22 @@
 						onchange={(v) => trackSave(settings.setAutoArchiveEmpty(v))}
 						ariaLabel={m['settings.library.autoArchive.label']()}
 					/>
+				</SettingRow>
+				<SettingRow
+					title={m['settings.library.autoArchiveBelow.label']()}
+					desc={m['settings.library.autoArchiveBelow.desc']()}
+				>
+					<input
+						class="num mono"
+						type="text"
+						inputmode="decimal"
+						use:numericInput={{ negative: false }}
+						aria-label={m['settings.library.autoArchiveBelow.label']()}
+						value={String(settings.autoArchiveBelow)}
+						disabled={!settings.autoArchiveEmpty}
+						onchange={(e) => saveArchiveBelow(e.currentTarget)}
+					/>
+					<span class="unit">g</span>
 				</SettingRow>
 			</Card>
 
