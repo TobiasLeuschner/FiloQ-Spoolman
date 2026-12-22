@@ -3,7 +3,7 @@ import { parseDecimal } from '$lib/utils/numeric';
 import type { FieldLinks } from '$lib/settings/fieldLinks';
 
 // Server-backed user settings (currency, round_prices, base_url,
-// auto_archive_empty_spools, extra_field_links) plus one
+// auto_archive_empty_spools, auto_archive_below_weight, extra_field_links) plus one
 // client-only preference (low-stock threshold, persisted to localStorage — the
 // backend has no such setting).
 
@@ -14,6 +14,8 @@ class Settings {
 	roundPrices = $state(false);
 	baseUrl = $state('');
 	autoArchiveEmpty = $state(false);
+	/** Grams below which an auto-archived spool's rest is written off; 0 = only at 0 g. */
+	autoArchiveBelow = $state(0);
 	fieldLinks = $state<FieldLinks>({});
 	lowThreshold = $state(150);
 	loaded = $state(false);
@@ -30,6 +32,7 @@ class Settings {
 			this.roundPrices = parseSetting(s.round_prices, false);
 			this.baseUrl = parseSetting(s.base_url, '');
 			this.autoArchiveEmpty = parseSetting(s.auto_archive_empty_spools, false);
+			this.autoArchiveBelow = parseSetting(s.auto_archive_below_weight, 0);
 			this.fieldLinks = parseSetting<FieldLinks>(s.extra_field_links, {});
 		} catch (e) {
 			console.error('Failed to load settings', e);
@@ -53,6 +56,10 @@ class Settings {
 	async setAutoArchiveEmpty(v: boolean) {
 		this.autoArchiveEmpty = v;
 		await setSetting('auto_archive_empty_spools', v);
+	}
+	async setAutoArchiveBelow(grams: number) {
+		this.autoArchiveBelow = grams;
+		await setSetting('auto_archive_below_weight', grams);
 	}
 	/** Saved first and shown after: the server refuses links between fields that don't fit. */
 	async setFieldLinks(v: FieldLinks) {

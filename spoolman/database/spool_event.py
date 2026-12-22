@@ -94,6 +94,7 @@ TAG_LINKED: Final = "tag_linked"
 TAG_UNLINKED: Final = "tag_unlinked"
 DRIED: Final = "dried"
 NOTED: Final = "note"
+WRITTEN_OFF: Final = "written_off"
 
 EVENT_TYPES: Final = (
     CREATED,
@@ -113,6 +114,7 @@ EVENT_TYPES: Final = (
     TAG_UNLINKED,
     DRIED,
     NOTED,
+    WRITTEN_OFF,
 )
 # Event types a client may record by hand (POST /spool/{id}/history).
 MANUAL_EVENT_TYPES: Final = (DRIED, NOTED)
@@ -453,6 +455,23 @@ async def record_refill(db: AsyncSession, spool: models.Spool, *, before: float 
         before=before,
         after=after,
         field="initial_weight",
+    )
+
+
+async def record_write_off(db: AsyncSession, spool: models.Spool, *, before: float) -> None:
+    """Record that the rest of a spool that fell below the archive limit was written off.
+
+    A correction, not consumption: no printer used it, so it adds nothing to the consumption
+    statistics or their costs.
+    """
+    await _weight_event(
+        db,
+        spool,
+        event_type=WRITTEN_OFF,
+        category=CORRECTION,
+        before=before,
+        after=remaining_of(spool),
+        field="remaining_weight",
     )
 
 

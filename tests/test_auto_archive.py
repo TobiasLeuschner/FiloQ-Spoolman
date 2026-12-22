@@ -8,7 +8,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from spoolman.database import models
+from spoolman.database import models, spool_event
 from spoolman.database import setting as setting_db
 from spoolman.database import spool as spool_db
 from spoolman.database import stocktake as st
@@ -31,8 +31,10 @@ async def db() -> AsyncGenerator[AsyncSession, None]:
     await engine.dispose()
 
 
-async def _enable(db: AsyncSession) -> None:
+async def _enable(db: AsyncSession, below: float | None = None) -> None:
     await setting_db.update(db=db, definition=parse_setting("auto_archive_empty_spools"), value=json.dumps(obj=True))
+    if below is not None:
+        await setting_db.update(db=db, definition=parse_setting("auto_archive_below_weight"), value=json.dumps(below))
 
 
 async def _spool(db: AsyncSession, *, full: float | None = 1000, used: float = 900) -> int:
@@ -48,6 +50,17 @@ async def _spool(db: AsyncSession, *, full: float | None = 1000, used: float = 9
 async def _archived(db: AsyncSession, spool_id: int) -> bool:
     db.expunge_all()
     return bool((await spool_db.get_by_id(db, spool_id)).archived)
+
+
+async def _remaining(db: AsyncSession, spool_id: int) -> float:
+    db.expunge_all()
+    spool = await spool_db.get_by_id(db, spool_id)
+    return spool.initial_weight - spool.used_weight
+
+
+async def _events(db: AsyncSession, spool_id: int) -> list[tuple[str, str, float | None]]:
+    items, _ = await spool_event.find(db, spool_id=spool_id, ascending=True)
+    return [(e.event_type, e.category, e.weight_delta) for e in items]
 
 
 async def test_off_by_default(db: AsyncSession):
@@ -135,3 +148,84 @@ async def test_stocktake_reports_it(db: AsyncSession):
 
     assert item.applied == "weight,archived"
     assert await _archived(db, spool_id)
+
+
+# Below a weight: the rest is written off (auto_archive_below_weight).
+
+
+@pytest.mark.parametrize(("weight", "archived"), [(80, False), (90, False), (90.5, True), (95, True), (120, True)])
+async def test_below_weight_by_use(db: AsyncSession, weight: float, archived: bool):  # noqa: FBT001
+    await _enable(db, below=10)
+    spool_id = await _spool(db)  # 100 g left
+    await spool_db.use_weight(db, spool_id, weight)
+    assert await _archived(db, spool_id) is archived
+    if archived:
+        assert await _remaining(db, spool_id) == pytest.approx(min(0, 100 - weight))
+    else:
+        assert await _remaining(db, spool_id) == pytest.approx(100 - weight)
+
+
+async def test_write_off_is_recorded_apart_from_the_consumption(db: AsyncSession):
+    await _enable(db, below=10)
+    spool_id = await _spool(db)
+    await spool_db.use_weight(db, spool_id, 95)
+    events = await _events(db, spool_id)
+    assert [(t, c) for t, c, _ in events] == [
+        ("consumed", "consumption"),
+        ("written_off", "correction"),
+        ("archived", "lifecycle"),
+    ]
+    assert events[0][2] == pytest.approx(-95)
+    assert events[1][2] == pytest.approx(-5)
+
+
+async def test_below_weight_by_measure(db: AsyncSession):
+    await _enable(db, below=10)
+    spool_id = await _spool(db)
+    await spool_db.measure(db, spool_id, TARE + 4)
+    assert await _archived(db, spool_id)
+    assert await _remaining(db, spool_id) == pytest.approx(0)
+    assert [t for t, _, _ in await _events(db, spool_id)] == ["measured", "written_off", "archived"]
+
+
+@pytest.mark.parametrize(
+    ("data", "archived"),
+    [
+        ({"remaining_weight": 7}, True),
+        ({"used_weight": 995}, True),
+        ({"remaining_weight": 10}, False),
+        ({"remaining_weight": 7, "archived": False}, False),
+    ],
+)
+async def test_below_weight_by_update(db: AsyncSession, data: dict, archived: bool):  # noqa: FBT001
+    await _enable(db, below=10)
+    spool_id = await _spool(db)
+    await spool_db.update(db=db, spool_id=spool_id, data=data)
+    assert await _archived(db, spool_id) is archived
+    if archived:
+        assert await _remaining(db, spool_id) == pytest.approx(0)
+        assert [t for t, _, _ in await _events(db, spool_id)] == ["weight_corrected", "written_off", "archived"]
+
+
+async def test_below_weight_needs_the_switch(db: AsyncSession):
+    await setting_db.update(db=db, definition=parse_setting("auto_archive_below_weight"), value=json.dumps(10))
+    spool_id = await _spool(db)
+    await spool_db.use_weight(db, spool_id, 95)
+    assert not await _archived(db, spool_id)
+    assert await _remaining(db, spool_id) == pytest.approx(5)
+
+
+async def test_spool_below_the_limit_already_stays(db: AsyncSession):
+    """A spool that was below the limit before (e.g. unarchived again) is not written off."""
+    await _enable(db, below=10)
+    spool_id = await _spool(db, used=995)
+    await spool_db.use_weight(db, spool_id, 2)
+    assert not await _archived(db, spool_id)
+    assert await _remaining(db, spool_id) == pytest.approx(3)
+
+
+async def test_empty_spool_has_nothing_to_write_off(db: AsyncSession):
+    await _enable(db, below=10)
+    spool_id = await _spool(db)
+    await spool_db.use_weight(db, spool_id, 100)
+    assert [t for t, _, _ in await _events(db, spool_id)] == ["consumed", "archived"]

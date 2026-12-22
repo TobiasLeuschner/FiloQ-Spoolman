@@ -52,6 +52,9 @@ FEATURES: Final[dict[str, int]] = {
     "export_selection": 1,
     # Backups and restore (administrators): /backups. Version 1 is the .fqbak format 1.
     "backups": 1,
+    # Auto-archiving below a weight, writing off the rest: the auto_archive_below_weight setting
+    # and the written_off history entry.
+    "write_off_remainder": 1,
     # Request conventions.
     "idempotency_keys": 1,
     "change_source_headers": 1,
