@@ -1282,7 +1282,10 @@ class SpoolHistoryEvent(BaseModel):
         description="For merged consumption reports: when the last report arrived. UTC Timezone.",
     )
     spool_id: int | None = Field(None, description="The spool. Null once the spool was deleted.")
-    spool_label: str | None = Field(None, description="Name of a deleted spool.")
+    spool_label: str | None = Field(
+        None,
+        description="Name of the spool: id, vendor, filament name and material. Kept for a deleted spool.",
+    )
     filament_id: int | None = Field(None, description="The spool's filament at the time.")
     event_type: str = Field(
         description=(
