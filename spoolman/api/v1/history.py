@@ -100,6 +100,13 @@ class HistoryFilters:
         }
 
 
+def _with_label(event: SpoolHistoryEvent, names: dict[int, str]) -> SpoolHistoryEvent:
+    """Name the spool of an entry whose spool still exists; a deleted spool's entries carry their name."""
+    if event.spool_id is not None and event.spool_id in names:
+        event.spool_label = names[event.spool_id]
+    return event
+
+
 async def _listing(
     db: AsyncSession,
     filters: HistoryFilters,
@@ -116,8 +123,9 @@ async def _listing(
         **filters.values,
         **scope,
     )
+    names = await spool_event.labels(db, sorted({i.spool_id for i in items if i.spool_id is not None}))
     return JSONResponse(
-        content=jsonable_encoder([SpoolHistoryEvent.from_db(i) for i in items], exclude_none=True),
+        content=jsonable_encoder([_with_label(SpoolHistoryEvent.from_db(i), names) for i in items], exclude_none=True),
         headers={"x-total-count": str(total)},
     )
 
@@ -133,8 +141,9 @@ def _csv_rows(values: dict[str, Any]):  # noqa: ANN202
         generator = get_db_session()
         db = await anext(generator)
         try:
+            names = await spool_event.labels(db, [values["spool_id"]] if values.get("spool_id") else None)
             async for event in spool_event.stream(db, **values):
-                data = SpoolHistoryEvent.from_db(event).model_dump()
+                data = _with_label(SpoolHistoryEvent.from_db(event), names).model_dump()
                 for key in ("old_value", "new_value"):
                     if data[key] is not None and not isinstance(data[key], (str, int, float)):
                         data[key] = json.dumps(data[key], ensure_ascii=False)

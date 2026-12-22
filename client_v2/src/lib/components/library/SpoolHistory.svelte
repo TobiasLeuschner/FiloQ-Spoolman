@@ -14,21 +14,22 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Download from '@lucide/svelte/icons/download';
 	import Plus from '@lucide/svelte/icons/plus';
+	import HistoryFilters from '../history/HistoryFilters.svelte';
+	import HistoryTimeline from '../history/HistoryTimeline.svelte';
 	import {
-		CATEGORIES,
 		MANUAL_EVENTS,
 		addEntry,
 		exportUrl,
 		fetchHistory,
 		fetchSummary,
 		type HistoryEvent,
-		type HistoryFilters,
+		type HistoryFilters as Filters,
 		type HistorySummary,
 		type ManualEvent
 	} from '$lib/api/history';
 	import { isAbortError } from '$lib/api/http';
-	import { keyPart } from '$lib/utils/messageKey';
-	import { dateLocale, formatDateTime, formatShortDate } from '$lib/utils/datetime';
+	import { dayStart, eventLabel, money } from '$lib/history/format';
+	import { formatDateTime, formatShortDate } from '$lib/utils/datetime';
 	import { weightAuto } from '$lib/utils/format';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { toasts } from '$lib/stores/toasts.svelte';
@@ -36,21 +37,6 @@
 	import * as m from '$lib/paraglide/messages';
 
 	let { spool }: { spool: Spool } = $props();
-
-	const KNOWN_SOURCES = [
-		'web',
-		'filoq-app',
-		'api',
-		'moonraker',
-		'octoprint',
-		'home-assistant',
-		'scale',
-		'stocktake',
-		'import',
-		'bulk',
-		'restore',
-		'system'
-	];
 
 	let category = $state('');
 	let source = $state('');
@@ -71,15 +57,7 @@
 	let newComment = $state('');
 	let saving = $state(false);
 
-	/** A calendar day from a date input as the UTC instant its local midnight is. */
-	function dayStart(ymd: string, plusDays = 0): string | undefined {
-		if (!ymd) return undefined;
-		const [y, mo, d] = ymd.split('-').map(Number);
-		if (!y || !mo || !d) return undefined;
-		return new Date(y, mo - 1, d + plusDays).toISOString();
-	}
-
-	let filters = $derived<HistoryFilters>({
+	let filters = $derived<Filters>({
 		category,
 		source,
 		date_from: dayStart(dateFrom),
@@ -149,57 +127,6 @@
 		} finally {
 			saving = false;
 		}
-	}
-
-	// --- labels ---------------------------------------------------------------
-
-	const messages = m as unknown as Record<string, (() => string) | undefined>;
-	const eventLabel = (type: string) => messages[`history.event.${keyPart(type)}`]?.() ?? type;
-	const categoryLabel = (cat: string) => messages[`history.category.${keyPart(cat)}`]?.() ?? cat;
-	const sourceLabel = (src: string) => messages[`history.source.${src}`]?.() ?? src;
-
-	function show(value: unknown): string {
-		if (value === null || value === undefined || value === '') return '—';
-		if (typeof value === 'number') return String(Math.round(value * 100) / 100);
-		if (typeof value === 'object') return JSON.stringify(value);
-		return String(value);
-	}
-
-	function signed(g: number): string {
-		const rounded = Math.round(g * 10) / 10;
-		return (rounded > 0 ? '+' : rounded < 0 ? '−' : '±') + weightAuto(Math.abs(rounded));
-	}
-
-	function money(value: number, cur: string): string {
-		try {
-			return new Intl.NumberFormat(dateLocale(), { style: 'currency', currency: cur }).format(value);
-		} catch {
-			return `${value.toFixed(2)} ${cur}`;
-		}
-	}
-
-	function detail(ev: HistoryEvent): string {
-		if (ev.category === 'consumption' && ev.consumed != null) {
-			return m['history.detail.consumed']({ amount: weightAuto(ev.consumed) });
-		}
-		if (ev.weight_delta != null && ev.weight_delta !== 0) {
-			return m['history.detail.weight']({ delta: signed(ev.weight_delta) });
-		}
-		if (ev.field) {
-			return m['history.detail.changed']({
-				field: ev.field,
-				from: show(ev.old_value),
-				to: show(ev.new_value)
-			});
-		}
-		return '';
-	}
-
-	function actor(ev: HistoryEvent): string {
-		if (ev.actor_kind === 'apikey' && ev.actor_name)
-			return m['history.actor.apikey']({ name: ev.actor_name });
-		if (ev.actor_name) return ev.actor_name;
-		return '';
 	}
 
 	// --- weight chart -----------------------------------------------------------
@@ -353,34 +280,7 @@
 			{/if}
 		{/if}
 
-		<div class="filters">
-			<label>
-				<span class="lbl">{m['history.filter.category']()}</span>
-				<select bind:value={category} onchange={resetPage}>
-					<option value="">{m['history.filter.all']()}</option>
-					{#each CATEGORIES as c (c)}
-						<option value={c}>{categoryLabel(c)}</option>
-					{/each}
-				</select>
-			</label>
-			<label>
-				<span class="lbl">{m['history.filter.source']()}</span>
-				<select bind:value={source} onchange={resetPage}>
-					<option value="">{m['history.filter.all']()}</option>
-					{#each KNOWN_SOURCES as s (s)}
-						<option value={s}>{sourceLabel(s)}</option>
-					{/each}
-				</select>
-			</label>
-			<label>
-				<span class="lbl">{m['history.filter.from']()}</span>
-				<input type="date" bind:value={dateFrom} onchange={resetPage} />
-			</label>
-			<label>
-				<span class="lbl">{m['history.filter.to']()}</span>
-				<input type="date" bind:value={dateTo} onchange={resetPage} />
-			</label>
-		</div>
+		<HistoryFilters bind:category bind:source bind:dateFrom bind:dateTo onchange={resetPage} />
 
 		{#if failed}
 			<p class="empty" role="alert">{m['history.loadFailed']()}</p>
@@ -389,32 +289,7 @@
 		{:else if items.length === 0}
 			<p class="empty">{filtered ? m['history.emptyFiltered']() : m['history.empty']()}</p>
 		{:else}
-			<ol class="timeline" class:dim={loading}>
-				{#each items as ev (ev.id)}
-					<li class="entry cat-{ev.category}">
-						<span class="dot" aria-hidden="true"></span>
-						<div class="body">
-							<div class="line1">
-								<span class="what">{eventLabel(ev.event_type)}</span>
-								{#if detail(ev)}<span class="detail">{detail(ev)}</span>{/if}
-								<time class="when" datetime={ev.date}>{formatDateTime(ev.date)}</time>
-							</div>
-							<div class="line2">
-								<span class="badge">{categoryLabel(ev.category)}</span>
-								<span class="badge src">{sourceLabel(ev.source)}</span>
-								{#if actor(ev)}<span>{actor(ev)}</span>{/if}
-								{#if ev.printer}<span>{m['history.printer']({ name: ev.printer })}</span>{/if}
-								{#if ev.job}<span>{m['history.job']({ name: ev.job })}</span>{/if}
-								{#if ev.remaining_weight != null}
-									<span>{m['history.remaining']({ amount: weightAuto(ev.remaining_weight) })}</span>
-								{/if}
-								{#if ev.cost != null && ev.currency}<span>{money(ev.cost, ev.currency)}</span>{/if}
-							</div>
-							{#if ev.comment}<p class="comment">{ev.comment}</p>{/if}
-						</div>
-					</li>
-				{/each}
-			</ol>
+			<HistoryTimeline {items} dim={loading} />
 			{#if total > pageSize}
 				<Pagination
 					page={pageNo}
@@ -493,15 +368,12 @@
 		padding: 4px 6px;
 		max-width: 100%;
 	}
-	.add,
-	.filters {
+	.add {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 10px;
 		align-items: flex-end;
 		margin-bottom: 12px;
-	}
-	.add {
 		padding: 10px;
 		background: var(--surface-2);
 		border-radius: var(--radius-md);
@@ -586,88 +458,6 @@
 		font-size: 13px;
 		color: var(--text-muted);
 		margin: 8px 0;
-	}
-	.timeline {
-		list-style: none;
-		margin: 0 0 8px;
-		padding: 0;
-	}
-	.timeline.dim {
-		opacity: 0.6;
-	}
-	.entry {
-		display: flex;
-		gap: 10px;
-		padding: 8px 0;
-		border-bottom: 1px solid var(--border-soft);
-	}
-	.dot {
-		flex: none;
-		width: 8px;
-		height: 8px;
-		margin-top: 5px;
-		border-radius: 50%;
-		background: var(--text-faint);
-	}
-	.cat-consumption .dot {
-		background: var(--accent);
-	}
-	.cat-correction .dot,
-	.cat-stocktake .dot {
-		background: var(--text-muted);
-		box-shadow: 0 0 0 2px var(--surface) inset;
-		border: 1px solid var(--text-muted);
-	}
-	.cat-refill .dot {
-		background: var(--success);
-	}
-	.cat-lifecycle .dot {
-		background: var(--danger);
-	}
-	.body {
-		min-width: 0;
-		flex: 1;
-	}
-	.line1 {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 10px;
-		align-items: baseline;
-		font-size: 13px;
-	}
-	.what {
-		font-weight: 600;
-	}
-	.detail {
-		color: var(--text-2);
-		overflow-wrap: anywhere;
-	}
-	.when {
-		margin-left: auto;
-		font-size: 12px;
-		color: var(--text-dim);
-		white-space: nowrap;
-	}
-	.line2 {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 10px;
-		font-size: 12px;
-		color: var(--text-muted);
-		margin-top: 2px;
-	}
-	.badge {
-		border: 1px solid var(--border-soft);
-		border-radius: var(--radius-sm);
-		padding: 0 5px;
-		font-size: 11px;
-	}
-	.comment {
-		font-size: 12px;
-		margin: 4px 0 0;
-		color: var(--text-2);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
 	}
 	@container (max-width: 560px) {
 		.kpis {

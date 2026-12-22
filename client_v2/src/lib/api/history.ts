@@ -1,8 +1,8 @@
 import { API_BASE } from './config';
 import { getJson, getList, patchJson, postJson, type QueryParams } from './http';
 
-// Spool history (/api/v1/spool/{id}/history): what happened to a spool, recorded by the
-// server as it happens. Kept in the API's snake_case: entries are shown, never cached
+// Spool history (/api/v1/spool/{id}/history, and /api/v1/history for all spools): what
+// happened to a spool, recorded by the server as it happens. Kept in the API's snake_case: entries are shown, never cached
 // in the library store. See spoolman/database/spool_event.py for how entries are made.
 
 export const CATEGORIES = [
@@ -109,6 +109,17 @@ export async function fetchHistory(
 	return { items: page.items as HistoryEvent[], total: page.total };
 }
 
+/** Entries of all spools, newest first, including those of deleted spools (spool_id null). */
+export async function fetchAllHistory(
+	filters: HistoryFilters,
+	limit: number,
+	offset: number,
+	signal?: AbortSignal
+): Promise<HistoryPage> {
+	const page = await getList('/history', { ...filterParams(filters), order: 'desc', limit, offset }, signal);
+	return { items: page.items as HistoryEvent[], total: page.total };
+}
+
 export function fetchSummary(spoolId: string | number, signal?: AbortSignal): Promise<HistorySummary> {
 	return getJson<HistorySummary>(`/spool/${spoolId}/history/summary`, {}, signal);
 }
@@ -138,4 +149,14 @@ export function exportUrl(spoolId: string | number, filters: HistoryFilters, del
 	}
 	usp.append('delimiter', delimiter);
 	return `${API_BASE}/spool/${spoolId}/history/export?${usp.toString()}`;
+}
+
+/** A link to the CSV export of all spools' history. */
+export function exportAllUrl(filters: HistoryFilters, delimiter = 'comma'): string {
+	const usp = new URLSearchParams();
+	for (const [key, value] of Object.entries(filterParams(filters))) {
+		if (value !== undefined && value !== null) usp.append(key, String(value));
+	}
+	usp.append('delimiter', delimiter);
+	return `${API_BASE}/history/export?${usp.toString()}`;
 }

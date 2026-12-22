@@ -45,6 +45,7 @@ from typing import Any, Final
 
 import sqlalchemy
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from spoolman import context
 from spoolman.database import models
@@ -650,6 +651,19 @@ async def find(
         stmt = stmt.limit(limit)
     rows = (await db.execute(stmt)).scalars().all()
     return list(rows), int(total or 0)
+
+
+async def labels(db: AsyncSession, spool_ids: Sequence[int] | None = None) -> dict[int, str]:
+    """Name existing spools the way a deleted spool's entries are named. All spools when no ids are given."""
+    stmt = sqlalchemy.select(models.Spool).options(
+        joinedload(models.Spool.filament).joinedload(models.Filament.vendor),
+    )
+    if spool_ids is not None:
+        if not spool_ids:
+            return {}
+        stmt = stmt.where(models.Spool.id.in_(list(spool_ids)))
+    rows = (await db.execute(stmt)).unique().scalars().all()
+    return {spool.id: spool_label(spool) for spool in rows}
 
 
 async def stream(db: AsyncSession, **filters: Any):  # noqa: ANN201, ANN401

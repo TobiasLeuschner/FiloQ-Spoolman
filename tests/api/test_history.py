@@ -187,6 +187,23 @@ async def test_deleted_spool_keeps_its_history_under_a_label(api: httpx.AsyncCli
 
 
 @pytest.mark.asyncio
+async def test_existing_spool_is_named_in_the_history(api: httpx.AsyncClient):
+    spool = await make_spool(api)
+    sid = spool["id"]
+    await api.put(f"/spool/{sid}/use", json={"use_weight": 10})
+    everything = (await api.get("/history", params={"order": "asc"})).json()
+    assert [e["event_type"] for e in everything] == ["created", "consumed"]
+    assert all(e["spool_id"] == sid for e in everything)
+    assert all(e["spool_label"].startswith(f"#{sid} Prusament") for e in everything)
+    # The label follows the spool: a later rename shows on its earlier entries too.
+    await api.patch(f"/filament/{spool['filament']['id']}", json={"name": "Renamed"})
+    again = (await api.get("/history")).json()
+    assert all("Renamed" in e["spool_label"] for e in again)
+    rows = list(csv.DictReader(io.StringIO((await api.get("/history/export")).text)))
+    assert all(r["spool_label"].startswith(f"#{sid} Prusament Renamed") for r in rows)
+
+
+@pytest.mark.asyncio
 async def test_web_session_is_the_web_source(as_user: Maker):
     client = await as_user("bob", "manage")
     spool = await make_spool(client)
