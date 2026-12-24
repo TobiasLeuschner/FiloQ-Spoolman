@@ -552,6 +552,9 @@ async def detach_spool(db: AsyncSession, spool: models.Spool) -> None:
     )
     event.spool_id = None
     event.spool_label = label
+    # Not a column: tells the workflow event capture (spoolman.workflows.capture) which spool
+    # this was, now that the row no longer points at it.
+    event.deleted_spool_id = spool.id  # type: ignore[attr-defined]
     db.add(event)
 
 

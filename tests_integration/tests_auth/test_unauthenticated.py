@@ -203,6 +203,45 @@ GATED_ROUTES: list[tuple[str, str, str]] = [
     ("GET", "/backups/remote/local", "manage"),
     ("POST", "/backups/remote/local/fetch", "manage"),
     ("POST", "/backups/targets/local/test", "manage"),
+    # Workflows. Reading them and their runs is read; running one by hand and reporting a
+    # device event is edit; everything that creates, changes or deletes them, their
+    # credentials and webhooks is for administrators (manage plus the admin check), and so
+    # are validating and simulating, which read credentials and send test requests.
+    ("GET", "/workflow", "read"),
+    ("GET", "/workflow/catalog", "read"),
+    ("GET", "/workflow/manual", "read"),
+    ("GET", "/workflow/executions", "read"),
+    ("GET", "/workflow/executions/1", "read"),
+    ("GET", "/workflow/templates", "read"),
+    ("GET", "/workflow/1", "read"),
+    ("POST", "/workflow/schedule-preview", "read"),
+    ("POST", "/workflow/device-event", "edit"),
+    ("POST", "/workflow/1/run", "edit"),
+    ("POST", "/workflow", "manage"),
+    ("PUT", "/workflow/1", "manage"),
+    ("DELETE", "/workflow/1", "manage"),
+    ("POST", "/workflow/1/enabled", "manage"),
+    ("POST", "/workflow/1/duplicate", "manage"),
+    ("POST", "/workflow/validate", "manage"),
+    ("POST", "/workflow/simulate", "manage"),
+    ("POST", "/workflow/http-test", "manage"),
+    ("POST", "/workflow/executions/1/cancel", "manage"),
+    ("DELETE", "/workflow/executions/1", "manage"),
+    ("DELETE", "/workflow/executions", "manage"),
+    ("POST", "/workflow/templates", "manage"),
+    ("DELETE", "/workflow/templates/custom-1", "manage"),
+    ("POST", "/workflow/templates/custom-1/use", "manage"),
+    ("GET", "/workflow/export", "manage"),
+    ("POST", "/workflow/import", "manage"),
+    ("GET", "/workflow/credentials", "manage"),
+    ("POST", "/workflow/credentials", "manage"),
+    ("PATCH", "/workflow/credentials/1", "manage"),
+    ("DELETE", "/workflow/credentials/1", "manage"),
+    ("GET", "/workflow/webhooks", "manage"),
+    ("POST", "/workflow/webhooks", "manage"),
+    ("PATCH", "/workflow/webhooks/1", "manage"),
+    ("DELETE", "/workflow/webhooks/1", "manage"),
+    ("POST", "/workflow/webhooks/1/rotate", "manage"),
 ]
 
 # The routes that must stay reachable with no credentials, mirroring PUBLIC_ROUTES in
@@ -215,6 +254,10 @@ PUBLIC_ROUTES: list[tuple[str, str]] = [
     ("POST", "/auth/setup"),
     ("POST", "/auth/login"),
     ("POST", "/auth/logout"),
+    # Incoming webhooks: other systems call them with the webhook's own token instead of an
+    # account, which the handler checks itself (401 for a wrong token, 404 for an unknown
+    # or switched-off webhook).
+    ("POST", "/workflow/hook/{slug}"),
 ]
 
 
@@ -273,6 +316,17 @@ def _template(path: str) -> str:
         "/backups/remote/local": "/backups/remote/{name}",
         "/backups/remote/local/fetch": "/backups/remote/{name}/fetch",
         "/backups/targets/local/test": "/backups/targets/{name}/test",
+        "/workflow/1": "/workflow/{workflow_id}",
+        "/workflow/1/run": "/workflow/{workflow_id}/run",
+        "/workflow/1/enabled": "/workflow/{workflow_id}/enabled",
+        "/workflow/1/duplicate": "/workflow/{workflow_id}/duplicate",
+        "/workflow/executions/1": "/workflow/executions/{execution_id}",
+        "/workflow/executions/1/cancel": "/workflow/executions/{execution_id}/cancel",
+        "/workflow/templates/custom-1": "/workflow/templates/{template_id}",
+        "/workflow/templates/custom-1/use": "/workflow/templates/{template_id}/use",
+        "/workflow/credentials/1": "/workflow/credentials/{credential_id}",
+        "/workflow/webhooks/1": "/workflow/webhooks/{webhook_id}",
+        "/workflow/webhooks/1/rotate": "/workflow/webhooks/{webhook_id}/rotate",
     }
     return replacements.get(path, path)
 
@@ -300,9 +354,10 @@ def test_every_gated_route_is_listed() -> None:
     spools and filaments, and reporting a scan, plus two for migrating from another
     instance, eleven for stocktakes, and two for location ids. The ecosystem extensions
     add 56: capabilities, spool history, statistics, notifications and their channels
-    and thresholds, CSV import, bulk edits, the location export and backups.
+    and thresholds, CSV import, bulk edits, the location export and backups. Workflows
+    add 35.
     """
-    assert len(GATED_ROUTES) == 132
+    assert len(GATED_ROUTES) == 167
 
 
 @pytest.mark.parametrize(
@@ -338,9 +393,9 @@ def test_public_route_is_reachable(
 
 
 def test_health_is_the_only_public_non_auth_route() -> None:
-    """Nothing outside /health and /auth/* may be public."""
+    """Nothing outside /health, /auth/* and the token-checked webhook may be public."""
     for _, path in PUBLIC_ROUTES:
-        assert path == "/health" or path.startswith("/auth/")
+        assert path in {"/health", "/workflow/hook/{slug}"} or path.startswith("/auth/")
 
 
 def test_route_table_matches_openapi() -> None:

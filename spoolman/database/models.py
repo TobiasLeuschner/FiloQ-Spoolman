@@ -687,3 +687,173 @@ class BackupConfig(Base):
     config: Mapped[str] = mapped_column(Text(), comment="JSON, no secrets.")
     secret: Mapped[str | None] = mapped_column(Text(), comment="Encrypted JSON: passphrase and target credentials.")
     updated: Mapped[datetime] = mapped_column()
+
+
+# Workflows. See spoolman.workflows.
+
+
+class Workflow(Base):
+    """An automation: when something happens (triggers), if conditions hold, do something (actions).
+
+    `definition` is the versioned JSON document the editors in the web client and the FiloQ app
+    write (see spoolman.workflows.definition). `revision` goes up with every change, so a client
+    saving an old copy is refused instead of silently overwriting someone else's change.
+    `enabled_since` is when it was last switched on: events and due dates from before then never
+    run it, so switching a workflow on does not work through the past.
+    """
+
+    __tablename__ = "workflow"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(128))
+    description: Mapped[str | None] = mapped_column(String(1024))
+    icon: Mapped[str | None] = mapped_column(String(32))
+    color: Mapped[str | None] = mapped_column(String(16))
+    enabled: Mapped[bool] = mapped_column(index=True)
+    enabled_since: Mapped[datetime | None] = mapped_column()
+    definition: Mapped[str] = mapped_column(Text(), comment="JSON workflow definition, no secrets.")
+    format_version: Mapped[int] = mapped_column()
+    revision: Mapped[int] = mapped_column()
+    trigger_types: Mapped[str] = mapped_column(String(512), comment="Comma-separated trigger types, for matching.")
+    issues: Mapped[str | None] = mapped_column(Text(), comment="JSON array of validation problems, null if none.")
+    created: Mapped[datetime] = mapped_column()
+    updated: Mapped[datetime] = mapped_column()
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    updated_by: Mapped[str | None] = mapped_column(String(64))
+    last_run: Mapped[datetime | None] = mapped_column()
+    last_status: Mapped[str | None] = mapped_column(String(16))
+    run_count: Mapped[int] = mapped_column(default=0)
+
+
+class WorkflowEvent(Base):
+    """Something that happened that a workflow may react to: the transactional outbox.
+
+    Written in the same transaction as the change it describes (spoolman.workflows.capture), so
+    a change that was committed always has its event, even if the server stops right after the
+    commit; the dispatcher picks up whatever is still pending when it starts again. Events from
+    a workflow's own changes carry the chain they belong to, which is how loops are stopped.
+    """
+
+    __tablename__ = "workflow_event"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    created: Mapped[datetime] = mapped_column(index=True)
+    kind: Mapped[str] = mapped_column(String(48), index=True)
+    entity_type: Mapped[str | None] = mapped_column(String(16))
+    entity_id: Mapped[int | None] = mapped_column(index=True)
+    data: Mapped[str] = mapped_column(Text(), comment="JSON: changes, snapshots and event details.")
+    source: Mapped[str | None] = mapped_column(String(32))
+    chain: Mapped[str | None] = mapped_column(Text(), comment="JSON: workflow ids and depth of the causing chain.")
+    status: Mapped[str] = mapped_column(String(16), index=True, comment="pending or done.")
+    processed: Mapped[datetime | None] = mapped_column()
+
+
+class WorkflowExecution(Base):
+    """One run of a workflow, with every step it took.
+
+    `dedup_key` is unique: the same workflow never runs twice for the same event or the same
+    due date, however often the event is delivered, the server restarts or devices reconnect.
+    A run that waits (a delay step, a delayed trigger) keeps what it needs to continue in
+    `state` and is picked up again at `resume_at`, also after a restart.
+    """
+
+    __tablename__ = "workflow_execution"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    workflow_id: Mapped[int | None] = mapped_column(ForeignKey("workflow.id", ondelete="SET NULL"), index=True)
+    workflow_name: Mapped[str] = mapped_column(String(128))
+    workflow_revision: Mapped[int] = mapped_column()
+    dedup_key: Mapped[str] = mapped_column(String(191), unique=True)
+    event_id: Mapped[int | None] = mapped_column(index=True)
+    trigger_type: Mapped[str] = mapped_column(String(48))
+    source: Mapped[str | None] = mapped_column(String(32))
+    entity_type: Mapped[str | None] = mapped_column(String(16))
+    entity_id: Mapped[int | None] = mapped_column(index=True)
+    status: Mapped[str] = mapped_column(
+        String(16),
+        index=True,
+        comment="pending, scheduled, running, success, partial, skipped, failed or cancelled.",
+    )
+    created: Mapped[datetime] = mapped_column(index=True)
+    started: Mapped[datetime | None] = mapped_column()
+    finished: Mapped[datetime | None] = mapped_column()
+    duration_ms: Mapped[int | None] = mapped_column()
+    resume_at: Mapped[datetime | None] = mapped_column(index=True)
+    attempts: Mapped[int] = mapped_column(default=0)
+    steps: Mapped[str | None] = mapped_column(Text(), comment="JSON array: the execution log, size-limited.")
+    state: Mapped[str | None] = mapped_column(Text(), comment="JSON: what a waiting run needs to continue.")
+    summary: Mapped[str | None] = mapped_column(String(512))
+    error: Mapped[str | None] = mapped_column(String(1024))
+
+
+class WorkflowFire(Base):
+    """A time trigger that has fired, so it never fires twice for the same moment or due date.
+
+    For a schedule the key is the scheduled moment; for a date-field trigger it is the record
+    and the date it was due for, so changing the date arms the reminder again.
+    """
+
+    __tablename__ = "workflow_fire"
+    __table_args__ = (Index("ix_workflow_fire_key", "workflow_id", "trigger_id", "fire_key", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    workflow_id: Mapped[int] = mapped_column(ForeignKey("workflow.id", ondelete="CASCADE"), index=True)
+    trigger_id: Mapped[str] = mapped_column(String(32))
+    fire_key: Mapped[str] = mapped_column(String(128))
+    fired: Mapped[datetime] = mapped_column()
+
+
+class WorkflowCredential(Base):
+    """Credentials an HTTP step can use, referenced by id so they never appear in a definition.
+
+    `allowed_hosts` binds them to the hosts they are meant for: a step whose URL points anywhere
+    else is refused, so a template or an edited URL cannot send them to a stranger.
+    """
+
+    __tablename__ = "workflow_credential"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(16), comment="basic, bearer, api_key or headers.")
+    config: Mapped[str] = mapped_column(Text(), comment="JSON, no secrets: the header name of an API key.")
+    secret: Mapped[str | None] = mapped_column(Text(), comment="Encrypted JSON object.")
+    allowed_hosts: Mapped[str] = mapped_column(Text(), comment="JSON array of host names.")
+    created: Mapped[datetime] = mapped_column()
+    updated: Mapped[datetime] = mapped_column()
+
+
+class WorkflowWebhook(Base):
+    """An incoming webhook: a URL other systems call to start workflows.
+
+    Only the SHA-256 of the token is stored; the token is shown once, when it is created or
+    renewed.
+    """
+
+    __tablename__ = "workflow_webhook"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    slug: Mapped[str] = mapped_column(String(32), unique=True)
+    name: Mapped[str] = mapped_column(String(64))
+    enabled: Mapped[bool] = mapped_column()
+    token_hash: Mapped[str] = mapped_column(String(64))
+    rate_limit: Mapped[int] = mapped_column(comment="Calls allowed per minute.")
+    sample: Mapped[str | None] = mapped_column(Text(), comment="JSON example payload for the editor.")
+    created: Mapped[datetime] = mapped_column()
+    last_call: Mapped[datetime | None] = mapped_column()
+    last_status: Mapped[str | None] = mapped_column(String(64))
+    call_count: Mapped[int] = mapped_column(default=0)
+
+
+class WorkflowTemplate(Base):
+    """A workflow saved as a template by an administrator. Built-in templates are in code."""
+
+    __tablename__ = "workflow_template"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(128))
+    description: Mapped[str | None] = mapped_column(String(1024))
+    category: Mapped[str] = mapped_column(String(32))
+    icon: Mapped[str | None] = mapped_column(String(32))
+    color: Mapped[str | None] = mapped_column(String(16))
+    definition: Mapped[str] = mapped_column(Text())
+    created: Mapped[datetime] = mapped_column()

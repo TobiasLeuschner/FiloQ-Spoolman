@@ -21,6 +21,8 @@ No cloud service is involved: the server sends directly to the channels you conf
 | `backup_succeeded` | info | event | A backup was made. |
 | `backup_failed` | error | event | A backup failed, or a copy to a backup target failed. |
 | `integration_failed` | error | event | A notification channel gave up after its retries. Sent to the *other* channels. |
+| `workflow` | chosen per step | event | A workflow's *Notification* step (see [WORKFLOWS.md](WORKFLOWS.md)). Title and message are the workflow's; the step can choose the channels. |
+| `workflow_failed` | error | event | A workflow failed, if its option *Notify when it fails* is on. |
 
 A **condition** is reported once when it starts, stays *active* while it holds and is resolved when
 it clears (the spool is refilled, archived or deleted). Only then can it be reported again. So a

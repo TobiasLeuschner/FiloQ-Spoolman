@@ -137,6 +137,9 @@ register_setting("weight_deviation_tolerance", SettingType.NUMBER, json.dumps(20
 # without sending them to any channel.
 register_setting("notifications_baseline_done", SettingType.BOOLEAN, json.dumps(obj=False))
 
+# Workflows (spoolman.workflows): how many days the run history is kept; 0 keeps it forever.
+register_setting("workflow_execution_retention_days", SettingType.NUMBER, json.dumps(30))
+
 # Saved column mappings of the CSV import, by name: {"name": {"entity": ..., "mapping": {...},
 # "options": {...}}}. No credentials.
 register_setting("import_templates", SettingType.OBJECT, json.dumps({}))

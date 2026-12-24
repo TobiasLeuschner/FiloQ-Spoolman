@@ -44,8 +44,10 @@ from spoolman.database import database, models
 logger = logging.getLogger(__name__)
 
 SECRET_PURPOSE: Final = "backup-config"  # noqa: S105 - a key-derivation label
-EXCLUDED: Final = frozenset({"idempotency_record", "auth_session", "backup_record", "backup_config"})
-CLEARED_ON_RESTORE: Final = frozenset({"idempotency_record", "auth_session"})
+EXCLUDED: Final = frozenset(
+    {"idempotency_record", "auth_session", "backup_record", "backup_config", "workflow_event"},
+)
+CLEARED_ON_RESTORE: Final = frozenset({"idempotency_record", "auth_session", "workflow_event"})
 KINDS: Final = ("manual", "scheduled", "pre_restore", "uploaded")
 SCHEDULES: Final = ("off", "hourly", "daily", "weekly")
 KEEP_PRE_RESTORE: Final = 3

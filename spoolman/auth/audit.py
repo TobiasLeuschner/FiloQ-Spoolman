@@ -86,6 +86,17 @@ class AuditEvent(StrEnum):
     BACKUP_SETTINGS_CHANGED = "backup.settings_changed"
     IMPORT_EXECUTED = "import.executed"
     IMPORT_REVERTED = "import.reverted"
+    # Workflows can change data automatically and send it to other systems.
+    WORKFLOW_CREATED = "workflow.created"
+    WORKFLOW_UPDATED = "workflow.updated"
+    WORKFLOW_DELETED = "workflow.deleted"
+    WORKFLOW_IMPORTED = "workflow.imported"
+    WORKFLOW_CREDENTIAL_CREATED = "workflow_credential.created"
+    WORKFLOW_CREDENTIAL_UPDATED = "workflow_credential.updated"
+    WORKFLOW_CREDENTIAL_DELETED = "workflow_credential.deleted"
+    WORKFLOW_WEBHOOK_CREATED = "workflow_webhook.created"
+    WORKFLOW_WEBHOOK_UPDATED = "workflow_webhook.updated"
+    WORKFLOW_WEBHOOK_DELETED = "workflow_webhook.deleted"
 
 
 def _actor_kind(principal: Principal | None) -> str:
