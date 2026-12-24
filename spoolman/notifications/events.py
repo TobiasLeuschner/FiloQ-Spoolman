@@ -28,6 +28,8 @@ UPDATE_AVAILABLE: Final = "update_available"
 BACKUP_SUCCEEDED: Final = "backup_succeeded"
 BACKUP_FAILED: Final = "backup_failed"
 INTEGRATION_FAILED: Final = "integration_failed"
+WORKFLOW: Final = "workflow"
+WORKFLOW_FAILED: Final = "workflow_failed"
 TEST: Final = "test"
 
 LANGUAGES: Final = ("en", "de")
@@ -137,6 +139,22 @@ EVENTS: Final[dict[str, EventType]] = {
             ERROR,
             condition=False,
             titles={"en": "Integration failed: {integration}", "de": "Integration fehlgeschlagen: {integration}"},
+            messages={"en": "{error}", "de": "{error}"},
+        ),
+        # Written by workflows (spoolman.workflows): the text is the workflow's own, so the
+        # templates only pass it through. The severity is chosen per step.
+        EventType(
+            WORKFLOW,
+            INFO,
+            condition=False,
+            titles={"en": "{title}", "de": "{title}"},
+            messages={"en": "{message}", "de": "{message}"},
+        ),
+        EventType(
+            WORKFLOW_FAILED,
+            ERROR,
+            condition=False,
+            titles={"en": "Workflow failed: {workflow}", "de": "Workflow fehlgeschlagen: {workflow}"},
             messages={"en": "{error}", "de": "{error}"},
         ),
         EventType(

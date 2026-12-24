@@ -147,3 +147,7 @@ scan_websocket_manager = WebsocketManager()
 # Notifications get their own manager too, for the same reason as scans: the root stream's
 # consumers (Moonraker, Home Assistant) must not start receiving a resource they do not know.
 notification_websocket_manager = WebsocketManager()
+
+# Workflows and their runs: own manager again, so the root stream's consumers never see them.
+# Messages are plain JSON objects ({"type", "resource": "workflow", "date", "payload"}).
+workflow_websocket_manager = WebsocketManager()

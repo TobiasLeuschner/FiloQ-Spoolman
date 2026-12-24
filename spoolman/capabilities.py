@@ -55,6 +55,13 @@ FEATURES: Final[dict[str, int]] = {
     # Auto-archiving below a weight, writing off the rest: the auto_archive_below_weight setting
     # and the written_off history entry.
     "write_off_remainder": 1,
+    # Workflows: /workflow (definitions, catalog, validate, simulate, run, executions, templates,
+    # export/import, websocket); administrators: credentials, webhooks. /workflow/device-event
+    # takes tag.written from the app. Incoming webhooks: POST /workflow/hook/{slug}.
+    "workflows": 1,
+    "workflow_webhooks": 1,
+    "workflow_http": 1,
+    "workflow_schedules": 1,
     # Request conventions.
     "idempotency_keys": 1,
     "change_source_headers": 1,

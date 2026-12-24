@@ -14,7 +14,7 @@ from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from prometheus_client import generate_latest
 from scheduler.asyncio.scheduler import Scheduler
 
-from spoolman import backup, env, externaldb, idempotency, notifications, security, update_check
+from spoolman import backup, env, externaldb, idempotency, notifications, security, update_check, workflows
 from spoolman.api.v1.router import app as v1_app
 from spoolman.auth import apikey, audit, secret
 from spoolman.auth.levels import Level
@@ -350,6 +350,7 @@ async def startup() -> None:
     update_check.schedule_tasks(schedule)
     idempotency.schedule_tasks(schedule)
     notifications.schedule_tasks(schedule)
+    workflows.schedule_tasks(schedule)
     backup.schedule_tasks(schedule)
 
     audit.schedule_tasks(schedule)

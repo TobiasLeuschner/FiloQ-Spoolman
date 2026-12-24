@@ -12,6 +12,7 @@ gives examples.
 Contents: [Capabilities](#capabilities) · [Conventions](#conventions) · [Errors](#errors) ·
 [Spool history](#spool-history) · [Statistics](#statistics) · [Notifications](#notifications) ·
 [Import, export and bulk changes](#import-export-and-bulk-changes) · [Backups](#backups) ·
+[Workflows](#workflows) ·
 [Endpoint list with permissions](#endpoint-list-with-permissions)
 
 ## Capabilities
@@ -30,7 +31,8 @@ GET /api/v1/capabilities
     "location_ids": 1, "stocktake": 1, "spool_history": 1, "spool_etag": 1, "statistics": 1,
     "cost_statistics": 1, "notifications": 1, "notification_channels": 1, "csv_import": 1,
     "bulk_edit": 1, "export_selection": 1, "backups": 1, "idempotency_keys": 1,
-    "change_source_headers": 1
+    "change_source_headers": 1, "workflows": 1, "workflow_webhooks": 1, "workflow_http": 1,
+    "workflow_schedules": 1
   }
 }
 ```
@@ -273,6 +275,65 @@ Administrators only (`manage` level **and** administrator rights; API keys never
 | `POST /backups/{id}/inspect` | Checksums, format and schema version, compatibility, what a restore would replace. Optional `{"passphrase": "..."}`. |
 | `POST /backups/{id}/restore` | `{"confirm": true, "passphrase": null}`. Makes a safety backup first, then replaces everything. 409 while another restore or backup runs. |
 
+## Workflows
+
+See [WORKFLOWS.md](WORKFLOWS.md) for what workflows do. Creating and changing them is for
+administrators; everyone who can read sees them and their runs.
+
+| Endpoint | Level | |
+| --- | --- | --- |
+| `GET /workflow` | read | All workflows. A websocket on the same path announces changes to workflows (`added`, `updated`, `deleted`) and runs (`execution`). |
+| `GET /workflow/{id}` | read | With its `definition`, `revision`, `issues` (what would not work) and the last run. |
+| `GET /workflow/catalog?lang=de` | read | The building blocks: triggers, actions, operators, functions, fields of spools, filaments and vendors (your own fields included), variables, units, limits; and the workflows, credentials, webhooks and channels a definition can refer to. Editors build their pickers from it. |
+| `GET /workflow/manual?entity_type=spool` | read | Enabled workflows to run by hand on a spool (for its menu). |
+| `POST /workflow/{id}/run` | edit | `{"entity_type": "spool", "entity_ids": [12, 13]}` or `{}`. Runs a workflow with a *Run by hand* trigger now and returns the runs. |
+| `GET /workflow/executions` | read | Runs, newest first: `workflow_id`, `status`, `entity_type`, `entity_id`, `trigger_type`, `limit`, `offset`; total in `x-total-count`. |
+| `GET /workflow/executions/{id}` | read | With the step log and the event. |
+| `POST /workflow/executions/{id}/cancel`, `DELETE /workflow/executions/{id}`, `DELETE /workflow/executions` | administrator | Cancel a waiting run, delete one, delete the finished ones. |
+| `POST /workflow` | administrator | `{"name", "description", "icon", "color", "enabled", "definition"}`. Switching on with errors in the definition is refused (400 with `issues`). |
+| `PUT /workflow/{id}` | administrator | Send `revision` with the change; if someone saved in the meantime, 409 with `current`. |
+| `POST /workflow/{id}/enabled` | administrator | `{"enabled": true}`. Switching on reacts only to what happens from then on. |
+| `POST /workflow/{id}/duplicate`, `DELETE /workflow/{id}` | administrator | A copy starts switched off. Deleting cancels waiting runs; finished runs stay in the history. |
+| `POST /workflow/validate` | administrator | `{"definition", "workflow_id"}`: the definition normalised, with `issues` (`path`, `message`, `code`, `severity`, `step_id`). Saves nothing. |
+| `POST /workflow/simulate` | administrator | `{"definition", "inputs": {"spool_id": 12, "spool": {"location": "Shelf"}, "event": {"changes": {"location": {"old": "A", "new": "B"}}}, "responses": {"h1": {"status": 200, "body": {}}}}}`. Step log and changes; changes nothing, sends nothing. |
+| `POST /workflow/http-test` | administrator | `{"config": <HTTP step config>, "inputs": {...}, "send": false}`: what would be sent (credentials masked); with `send`, also the answer. |
+| `POST /workflow/schedule-preview` | read | The next times of an *At a time* trigger config. |
+| `GET /workflow/templates?lang=de`, `POST /workflow/templates`, `DELETE /workflow/templates/{id}`, `POST /workflow/templates/{id}/use` | read / administrator | Built-in and saved templates. `use` fills in the template's parameters (`{"params": {"date_field": "extra.opened_at"}}`) and returns the checked definition; it creates nothing. |
+| `GET /workflow/export?ids=1,2`, `POST /workflow/import` | administrator | `{"format": "filoq-workflows", "version": 1, "workflows": [...]}`. Imported workflows start switched off. Credentials are never exported. |
+| `GET`, `POST /workflow/credentials`, `PATCH`, `DELETE /workflow/credentials/{id}` | administrator | `{"name", "kind": "basic\|bearer\|api_key\|headers", "config", "secrets", "allowed_hosts"}`. Secrets are write-only; responses list which are set (`secrets_set`) and which workflows use them (`used_by`). Deleting credentials in use: 409. |
+| `GET`, `POST /workflow/webhooks`, `PATCH`, `DELETE /workflow/webhooks/{id}`, `POST /workflow/webhooks/{id}/rotate` | administrator | Creating and rotating return the `token` once. |
+| `POST /workflow/hook/{slug}` | none (webhook token) | For other systems. Token as `X-Webhook-Token`, `Authorization: Bearer …` or `?token=`. 202 accepted, 401 wrong token, 404 unknown or switched off, 413 over 64 KB, 429 over the rate limit. |
+| `POST /workflow/device-event` | edit | `{"kind": "tag.written", "uid": "04A1…", "spool_id": 12, "device": "Pixel"}`: events only a device sees (the FiloQ app wrote a tag). |
+
+A definition:
+
+```json
+{
+  "format": 1,
+  "triggers": [{"id": "t1", "type": "spool.tag_added", "config": {"first_only": false}}],
+  "conditions": {"type": "group", "op": "and", "negate": false, "items": [
+    {"type": "compare", "left": "spool.archived", "op": "is_false"}
+  ]},
+  "actions": [
+    {"id": "a1", "type": "spool.set_field",
+     "config": {"field": "first_used", "value": {"mode": "now"}, "overwrite": "if_empty"}},
+    {"id": "a2", "type": "spool.set_field",
+     "config": {"field": "extra.opened_at", "value": {"mode": "now"}, "overwrite": "if_empty"},
+     "on_error": "continue"}
+  ],
+  "else_actions": [],
+  "options": {"react_to_workflows": false, "cooldown_seconds": 0, "max_duration_seconds": 300,
+              "notify_on_failure": false, "include_bulk": true}
+}
+```
+
+Steps can also have `name`, `enabled`, `condition` (skips only that step), `on_error`
+(`stop`, `continue`, `else` with `error_steps`), and nested steps (`then`/`else` for `logic.if`,
+`steps` for loops). The catalog lists every trigger, step and setting with its options.
+
+Run statuses: `pending`, `scheduled` (waiting; `resume_at`), `running`, `success`, `partial`,
+`skipped` (with the reason in `summary`, e.g. a prevented loop), `failed`, `cancelled`.
+
 ## Endpoint list with permissions
 
 Levels: **read** < **edit** < **manage**; **administrator** additionally needs the administrator
@@ -297,5 +358,11 @@ The server refuses to start if a route has no permission check.
 | GET, POST | /import/targets, /import/template, /import/preview, /import, /import/batches, /import/batches/{id}, /import/batches/{id}/revert | manage |
 | GET | /export/spools, /export/filaments, /export/vendors, /export/locations | manage |
 | POST | /bulk/spool, /bulk/filament | edit (action `delete`: manage) |
+| GET | /workflow, /workflow/{id}, /workflow/catalog, /workflow/manual, /workflow/executions, /workflow/executions/{id}, /workflow/templates | read |
+| POST | /workflow/schedule-preview | read |
+| POST | /workflow/{id}/run, /workflow/device-event | edit |
+| POST, PUT, DELETE | /workflow, /workflow/{id}, /workflow/{id}/enabled, /workflow/{id}/duplicate, /workflow/validate, /workflow/simulate, /workflow/http-test, /workflow/import, /workflow/templates..., /workflow/executions... | administrator |
+| GET, POST, PATCH, DELETE | /workflow/export, /workflow/credentials..., /workflow/webhooks... | administrator |
+| POST | /workflow/hook/{slug} | none: the webhook's token |
 | GET | /backups/status | read |
 | all | every other /backups route | administrator |

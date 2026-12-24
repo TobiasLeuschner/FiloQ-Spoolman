@@ -46,6 +46,7 @@ from . import (
     tag,
     users,
     vendor,
+    workflow,
 )
 
 logger = logging.getLogger(__name__)
@@ -215,6 +216,7 @@ app.include_router(search.router)
 app.include_router(tag.router)
 app.include_router(stocktake.router)
 app.include_router(migration.router)
+app.include_router(workflow.router)
 
 
 # Routes that must stay reachable without credentials.
@@ -235,6 +237,8 @@ PUBLIC_ROUTES = frozenset(
         ("POST", "/auth/login"),
         ("POST", "/auth/logout"),
         ("GET", "/auth/session"),
+        # Called by other systems, which prove themselves with the webhook's own token.
+        ("POST", "/workflow/hook/{slug}"),
     },
 )
 

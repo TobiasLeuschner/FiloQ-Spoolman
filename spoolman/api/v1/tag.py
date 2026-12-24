@@ -30,6 +30,7 @@ from spoolman.tags import (
     normalize_uid,
 )
 from spoolman.tags import decode as tag_decode
+from spoolman.workflows import capture as workflow_capture
 from spoolman.ws import scan_websocket_manager
 
 logger = logging.getLogger(__name__)
@@ -226,6 +227,9 @@ async def scan(
         matched = None
     if scan_relay.should_broadcast(uid, reader_id, matched):
         await _broadcast(result)
+        # Workflows react to a scan the same way the scan relay does: once per tag being put on
+        # a reader, not for every read while it lies there.
+        await _emit_scan(db, result, reader_id)
 
     content = jsonable_encoder(result, exclude_none=True)
     # exclude_none strips a null match, but "no match" is the answer to the device's question
@@ -233,6 +237,27 @@ async def scan(
     content.setdefault("matched_spool_id", None)
     content.setdefault("matched_filament_id", None)
     return JSONResponse(content=content)
+
+
+async def _emit_scan(db: AsyncSession, result: TagScan, reader_id: str) -> None:
+    if not workflow_capture.is_active():
+        return
+    workflow_capture.emit(
+        db,
+        workflow_capture.TAG_SCANNED,
+        {
+            "uid": result.uid,
+            "reader": reader_id,
+            "reader_name": result.name,
+            "format": result.format,
+            "matched": result.matched_spool_id is not None or result.matched_filament_id is not None,
+            "spool_id": result.matched_spool_id,
+            "filament_id": result.matched_filament_id,
+        },
+        entity_type="spool" if result.matched_spool_id is not None else None,
+        entity_id=result.matched_spool_id,
+    )
+    await db.commit()
 
 
 def _decode_payload(tag_format: str | None, payload_b64: str | None, uid: str) -> tag_decode.DecodedTag | None:
