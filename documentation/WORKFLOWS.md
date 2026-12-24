@@ -18,7 +18,23 @@ is open: every workflow runs exactly once per event.
 Only administrators create and change workflows, credentials and webhooks. Everyone who can read
 sees the workflows and their history. Running a workflow by hand needs edit rights.
 
-## Triggers
+## In the web client
+
+*Workflows* in the top bar lists all workflows: switch them on and off, run them by hand, duplicate,
+export or delete them, and start new ones from scratch, from a template or from an exported file.
+The tabs next to it show the history of all runs and, for administrators, the webhooks and the
+credentials.
+
+The editor has the parts of a workflow one below the other: *When* (the triggers), *Only if* (the
+conditions), *Then* (the steps) and *Otherwise*. Each step has its own settings, an optional
+condition of its own, and what happens when it fails; *If*, *For each* and *Repeat* hold steps of
+their own. The `{}` button next to a text field lists the variables available at that place,
+including the results of earlier steps. The server checks the workflow while you build it and marks
+the parts that are wrong; a workflow with errors can be saved but not switched on. *Test* runs it on
+a spool you choose (see [Testing and the history](#testing-and-the-history)), *Runs* shows its
+history. If someone else saved the workflow while you were editing it, saving asks before it
+overwrites their version.
+
 
 | Trigger | Fires when |
 | --- | --- |
