@@ -118,7 +118,7 @@ export function downloadUrl(path: string, params: QueryParams): string {
 }
 
 export function exportUrl(kind: ExportKind, params: QueryParams): string {
-	return downloadUrl(`/export/${kind}`, params);
+	return downloadUrl(`/export/${kind}`, { fmt: 'csv', ...params });
 }
 
 // --- bulk -------------------------------------------------------------------------

@@ -316,3 +316,15 @@ input[type='number'] {
 		min-width: 44px;
 	}
 }
+
+/* iOS zooms the page into any focused field whose text is under 16px, and does not
+   zoom back out. On touch screens every text field gets at least 16px, which stops
+   that without taking pinch-zoom away (as maximum-scale=1 would on Android). The
+   !important outranks the smaller sizes the components set on their own fields. */
+@media (hover: none) and (pointer: coarse) {
+	input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+	select,
+	textarea {
+		font-size: max(16px, 1em) !important;
+	}
+}

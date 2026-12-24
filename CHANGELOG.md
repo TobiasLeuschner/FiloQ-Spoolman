@@ -5,6 +5,9 @@ This file collects what is not released yet.
 
 ## Unreleased
 
-Nothing yet. Writing off the rest of a spool below a weight was released in
-[v0.37.0](https://github.com/TobiasLeuschner/FiloQ-Spoolman/releases/tag/v0.37.0), the History page with the history
-of all spools in [v0.36.0](https://github.com/TobiasLeuschner/FiloQ-Spoolman/releases/tag/v0.36.0).
+### Fixed
+
+- Import, export & bulk edit: the downloads of spools, filaments, vendors and locations failed with an error, because
+  the page did not ask for a format. They download as CSV again.
+- On phones and tablets, tapping into a text field (for example when signing in) no longer zooms the page in. Text
+  fields use at least 16px there, the size below which iOS zooms; pinch-zoom still works.
