@@ -59,3 +59,26 @@ def test_nothing_unsafe_or_broken_runs(source: str) -> None:
         return
     assert value is None or isinstance(value, (str, int, float))
     assert not isinstance(value, str) or len(value) <= ex.MAX_STRING
+
+
+def test_every_issue_message_has_a_german_one() -> None:
+    import ast  # noqa: PLC0415
+    import pathlib  # noqa: PLC0415
+
+    from spoolman.workflows import messages  # noqa: PLC0415
+
+    source = pathlib.Path(messages.__file__).with_name("definition.py").read_text()
+    missing = []
+    for node in ast.walk(ast.parse(source)):
+        if not (isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "add" and len(node.args) >= 2):
+            continue
+        message = node.args[1]
+        if isinstance(message, ast.Constant):
+            sample = message.value
+        elif isinstance(message, ast.JoinedStr):
+            sample = "".join(v.value if isinstance(v, ast.Constant) else "X" for v in message.values)
+        else:
+            continue  # An error text from elsewhere, e.g. of a formula.
+        if messages.text(sample, "de") == sample:
+            missing.append(sample)
+    assert not missing

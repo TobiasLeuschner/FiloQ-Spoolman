@@ -42,6 +42,7 @@ from spoolman.workflows import (
     dispatcher,
     executor,
     expressions,
+    messages,
     schedule,
     templates,
 )
@@ -51,7 +52,7 @@ from spoolman.ws import workflow_websocket_manager
 
 # ruff: noqa: D103
 
-router = APIRouter(prefix="/workflow", tags=["workflows"])
+router = APIRouter(prefix="/workflow", tags=["workflows"], dependencies=[Depends(messages.from_request)])
 
 # The hooks must be in place before any change is made, also in tests that never start the
 # scheduler.
@@ -298,7 +299,7 @@ def _out(row: models.Workflow) -> WorkflowOut:
         format_version=row.format_version,
         revision=row.revision,
         trigger_types=[t for t in (row.trigger_types or "").split(",") if t],
-        issues=_decode(row.issues, []),
+        issues=messages.localize(_decode(row.issues, [])),
         created=row.created,
         updated=row.updated,
         created_by=row.created_by,
@@ -344,7 +345,7 @@ async def _workflow(db: AsyncSession, workflow_id: int) -> models.Workflow:
 
 
 def _bad(message: str, **extra: Any) -> JSONResponse:  # noqa: ANN401
-    return JSONResponse(status_code=400, content=jsonable_encoder({"message": message, **extra}))
+    return JSONResponse(status_code=400, content=jsonable_encoder({"message": messages.text(message), **extra}))
 
 
 async def _check(
@@ -613,7 +614,11 @@ async def purge_executions(
 )
 async def validate(db: Annotated[AsyncSession, Depends(get_db_session)], body: ValidateIn) -> ValidateOut:
     normalized, issues = await _check(db, body.definition, body.workflow_id)
-    return ValidateOut(definition=normalized, issues=[i.out() for i in issues], valid=not definition.has_errors(issues))
+    return ValidateOut(
+        definition=normalized,
+        issues=messages.localize([i.out() for i in issues]),
+        valid=not definition.has_errors(issues),
+    )
 
 
 @router.post(
@@ -629,10 +634,10 @@ async def simulate(db: Annotated[AsyncSession, Depends(get_db_session)], body: S
     normalized, issues = await _check(db, body.definition, body.workflow_id)
     workflow = await db.get(models.Workflow, body.workflow_id) if body.workflow_id is not None else None
     if definition.has_errors(issues):
-        return {"status": "invalid", "issues": [i.out() for i in issues], "log": [], "changes": []}
+        return {"status": "invalid", "issues": messages.localize([i.out() for i in issues]), "log": [], "changes": []}
     result = await dispatcher.simulate(db, normalized, body.inputs, workflow=workflow)
     await db.rollback()
-    return {**result, "issues": [i.out() for i in issues]}
+    return {**result, "issues": messages.localize([i.out() for i in issues])}
 
 
 @router.post(
@@ -828,7 +833,11 @@ async def use_template(
             raise ItemNotFoundError(f"No template {template_id!r} found.")
         raw = _decode(row.definition, {})
     normalized, issues = await _check(db, raw, None)
-    return ValidateOut(definition=normalized, issues=[i.out() for i in issues], valid=not definition.has_errors(issues))
+    return ValidateOut(
+        definition=normalized,
+        issues=messages.localize([i.out() for i in issues]),
+        valid=not definition.has_errors(issues),
+    )
 
 
 # Export and import.
@@ -1327,7 +1336,9 @@ async def create(
 ) -> Response:
     normalized, issues = await _check(db, body.definition, None)
     if body.enabled and definition.has_errors(issues):
-        return _bad("Fix the errors before switching the workflow on.", issues=[i.out() for i in issues])
+        return _bad(
+            "Fix the errors before switching the workflow on.", issues=messages.localize([i.out() for i in issues])
+        )
     now = _now()
     row = models.Workflow(
         name=body.name,
@@ -1388,7 +1399,9 @@ async def update(
     normalized, issues = await _check(db, raw, row.id)
     enabled = body.enabled if body.enabled is not None else row.enabled
     if enabled and definition.has_errors(issues):
-        return _bad("Fix the errors before switching the workflow on.", issues=[i.out() for i in issues])
+        return _bad(
+            "Fix the errors before switching the workflow on.", issues=messages.localize([i.out() for i in issues])
+        )
     for key in ("name", "description", "icon", "color"):
         if key in patch and (patch[key] is not None or key != "name"):
             setattr(row, key, patch[key])
@@ -1429,7 +1442,9 @@ async def set_enabled(
         if definition.has_errors(issues):
             row.issues = json.dumps([i.out() for i in issues])
             await db.commit()
-            return _bad("Fix the errors before switching the workflow on.", issues=[i.out() for i in issues])
+            return _bad(
+                "Fix the errors before switching the workflow on.", issues=messages.localize([i.out() for i in issues])
+            )
         row.enabled_since = _now()
     if body.enabled != row.enabled:
         row.enabled = body.enabled

@@ -101,3 +101,46 @@ test("a workflow from a template sets first used and opened at when a tag is add
     await request.delete(`${API_BASE}/field/spool/${key}`);
   }
 });
+
+test("a workflow run by hand from the spool it is for", async ({ page, request }) => {
+  const vendor = await api<{ id: number }>(request, "POST", "/vendor", { name: unique("WF vendor") });
+  const filament = await api<{ id: number }>(request, "POST", "/filament", {
+    name: unique("WF PETG"),
+    vendor_id: vendor.id,
+    material: "PETG",
+    density: 1.27,
+    diameter: 1.75,
+  });
+  const spool = await api<{ id: number }>(request, "POST", "/spool", { filament_id: filament.id });
+  const name = unique("Mark as used");
+  const workflow = await api<{ id: number }>(request, "POST", "/workflow", {
+    name,
+    enabled: true,
+    definition: {
+      triggers: [{ id: "t1", type: "manual", config: { entity: "spool" } }],
+      actions: [
+        {
+          id: "s1",
+          type: "spool.set_field",
+          config: { field: "last_used", value: { mode: "now" }, overwrite: "always" },
+        },
+      ],
+    },
+  });
+
+  try {
+    await page.goto(`/?sel=spool:${spool.id}`);
+    await page.locator(".insp").getByRole("button", { name }).click();
+    const dialog = page.getByRole("dialog", { name: `Run “${name}”` });
+    await expect(dialog.getByRole("textbox")).toHaveValue(String(spool.id));
+    await dialog.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(dialog.getByText("Done").first()).toBeVisible();
+    const after = await api<{ last_used?: string }>(request, "GET", `/spool/${spool.id}`);
+    expect(after.last_used).toBeTruthy();
+  } finally {
+    await request.delete(`${API_BASE}/workflow/${workflow.id}`);
+    await request.delete(`${API_BASE}/spool/${spool.id}`);
+    await request.delete(`${API_BASE}/filament/${filament.id}`);
+    await request.delete(`${API_BASE}/vendor/${vendor.id}`);
+  }
+});

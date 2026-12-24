@@ -3,22 +3,20 @@
 	import Button from '../Button.svelte';
 	import Modal from './Modal.svelte';
 	import RunLog from './RunLog.svelte';
-	import type { Execution, ExecutionDetail, Workflow } from '$lib/api/workflows';
+	import type { Execution, ExecutionDetail } from '$lib/api/workflows';
 	import * as api from '$lib/api/workflows';
 	import { statusLabel } from '$lib/workflows/status';
 	import * as m from '$lib/paraglide/messages';
 
-	let {
-		workflow,
-		presetIds = [],
-		onclose
-	}: { workflow: Workflow; presetIds?: number[]; onclose: () => void } = $props();
+	interface Props {
+		workflow: { id: number; name: string };
+		/** What the "Run by hand" trigger runs on: spool, filament, vendor, or null for nothing. */
+		entity: string | null;
+		presetIds?: number[];
+		onclose: () => void;
+	}
+	let { workflow, entity, presetIds = [], onclose }: Props = $props();
 
-	let entity = $derived.by(() => {
-		const t = workflow.definition.triggers.find((x) => x.type === 'manual');
-		const e = t?.config.entity;
-		return typeof e === 'string' && e !== 'none' ? e : null;
-	});
 	let idsText = $state('');
 	$effect(() => {
 		if (presetIds.length) idsText = presetIds.join(', ');

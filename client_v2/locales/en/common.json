@@ -1930,5 +1930,6 @@
     "workflows.http.try": "Try request",
     "workflows.http.preview": "Show the request",
     "workflows.http.send": "Send it",
-    "workflows.http.missing": "Empty variables: {{names}}"
+    "workflows.http.missing": "Empty variables: {{names}}",
+    "workflows.runOn": "Run workflow"
 }

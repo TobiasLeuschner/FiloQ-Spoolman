@@ -10,6 +10,11 @@ export function catalogLang(): 'en' | 'de' {
 	return getLocale().startsWith('de') ? 'de' : 'en';
 }
 
+/** A path with the language the server should write its messages in (problems, refusals). */
+function lang(path: string): string {
+	return `${path}${path.includes('?') ? '&' : '?'}lang=${catalogLang()}`;
+}
+
 export interface Option {
 	value: string;
 	label: string;
@@ -326,25 +331,31 @@ export function refusal(e: unknown): { message: string; issues: Issue[]; current
 	return { message: e instanceof Error ? e.message : String(e), issues: [] };
 }
 
-export const list = (signal?: AbortSignal) => getJson<Workflow[]>('/workflow', {}, signal);
-export const get = (id: number, signal?: AbortSignal) => getJson<Workflow>(`/workflow/${id}`, {}, signal);
+export const list = (signal?: AbortSignal) =>
+	getJson<Workflow[]>('/workflow', { lang: catalogLang() }, signal);
+export const get = (id: number, signal?: AbortSignal) =>
+	getJson<Workflow>(`/workflow/${id}`, { lang: catalogLang() }, signal);
 export const catalog = (signal?: AbortSignal) =>
 	getJson<Catalog>('/workflow/catalog', { lang: catalogLang() }, signal);
-export const create = (input: WorkflowInput) => postJson<Workflow>('/workflow', input);
+export const create = (input: WorkflowInput) => postJson<Workflow>(lang('/workflow'), input);
 export const update = (id: number, revision: number, input: Partial<WorkflowInput>) =>
-	putJson<Workflow>(`/workflow/${id}`, { ...input, revision });
+	putJson<Workflow>(lang(`/workflow/${id}`), { ...input, revision });
 export const setEnabled = (id: number, enabled: boolean) =>
-	postJson<Workflow>(`/workflow/${id}/enabled`, { enabled });
-export const duplicate = (id: number) => postJson<Workflow>(`/workflow/${id}/duplicate`, {});
+	postJson<Workflow>(lang(`/workflow/${id}/enabled`), { enabled });
+export const duplicate = (id: number) => postJson<Workflow>(lang(`/workflow/${id}/duplicate`), {});
 export const remove = (id: number) => deleteResource(`/workflow/${id}`);
 export const validate = (definition: Definition, workflowId?: number | null) =>
-	postJson<Checked>('/workflow/validate', { definition, workflow_id: workflowId ?? null });
+	postJson<Checked>(lang('/workflow/validate'), { definition, workflow_id: workflowId ?? null });
 export const simulate = (
 	definition: Definition,
 	inputs: Record<string, unknown>,
 	workflowId?: number | null
 ) =>
-	postJson<SimulationResult>('/workflow/simulate', { definition, inputs, workflow_id: workflowId ?? null });
+	postJson<SimulationResult>(lang('/workflow/simulate'), {
+		definition,
+		inputs,
+		workflow_id: workflowId ?? null
+	});
 export const httpTest = (config: Record<string, unknown>, inputs: Record<string, unknown>, send: boolean) =>
 	postJson<{
 		ok: boolean;
@@ -364,12 +375,12 @@ export const httpTest = (config: Record<string, unknown>, inputs: Record<string,
 			truncated: boolean;
 		};
 		missing?: string[];
-	}>('/workflow/http-test', { config, inputs, send });
+	}>(lang('/workflow/http-test'), { config, inputs, send });
 export const schedulePreview = (config: Record<string, unknown>) =>
-	postJson<{ time_zone: string; next: string[] }>('/workflow/schedule-preview', config);
+	postJson<{ time_zone: string; next: string[] }>(lang('/workflow/schedule-preview'), config);
 export const run = (id: number, entityType: string | null, entityIds: number[]) =>
 	postJson<Execution[]>(
-		`/workflow/${id}/run`,
+		lang(`/workflow/${id}/run`),
 		entityType ? { entity_type: entityType, entity_ids: entityIds } : {}
 	);
 export const manual = (entityType: string, signal?: AbortSignal) =>
@@ -397,35 +408,40 @@ export async function executions(
 }
 export const execution = (id: number, signal?: AbortSignal) =>
 	getJson<ExecutionDetail>(`/workflow/executions/${id}`, {}, signal);
-export const cancelExecution = (id: number) => postJson<Execution>(`/workflow/executions/${id}/cancel`, {});
+export const cancelExecution = (id: number) =>
+	postJson<Execution>(lang(`/workflow/executions/${id}/cancel`), {});
 export const deleteExecution = (id: number) => deleteResource(`/workflow/executions/${id}`);
 
 export const templates = (signal?: AbortSignal) =>
 	getJson<Template[]>('/workflow/templates', { lang: catalogLang() }, signal);
 export const useTemplate = (id: string, params: Record<string, unknown>) =>
-	postJson<Checked>(`/workflow/templates/${encodeURIComponent(id)}/use`, { params, lang: catalogLang() });
+	postJson<Checked>(lang(`/workflow/templates/${encodeURIComponent(id)}/use`), {
+		params,
+		lang: catalogLang()
+	});
 export const saveTemplate = (t: { name: string; description: string | null; definition: Definition }) =>
-	postJson<Template>('/workflow/templates', t);
+	postJson<Template>(lang('/workflow/templates'), t);
 export const deleteTemplate = (id: string) => deleteResource(`/workflow/templates/${encodeURIComponent(id)}`);
 
 export const exportWorkflows = (ids?: number[]) =>
 	getJson<Record<string, unknown>>('/workflow/export', ids?.length ? { ids: ids.join(',') } : {});
 export const importWorkflows = (document: Record<string, unknown>) =>
-	postJson<Workflow[]>('/workflow/import', { document });
+	postJson<Workflow[]>(lang('/workflow/import'), { document });
 
 export const credentials = (signal?: AbortSignal) =>
 	getJson<Credential[]>('/workflow/credentials', {}, signal);
-export const createCredential = (c: CredentialInput) => postJson<Credential>('/workflow/credentials', c);
+export const createCredential = (c: CredentialInput) =>
+	postJson<Credential>(lang('/workflow/credentials'), c);
 export const updateCredential = (id: number, c: Partial<CredentialInput>) =>
-	patchJson<Credential>(`/workflow/credentials/${id}`, c);
+	patchJson<Credential>(lang(`/workflow/credentials/${id}`), c);
 export const deleteCredential = (id: number) => deleteResource(`/workflow/credentials/${id}`);
 
 export const webhooks = (signal?: AbortSignal) => getJson<Webhook[]>('/workflow/webhooks', {}, signal);
 export const createWebhook = (w: { name: string; enabled: boolean; rate_limit: number }) =>
-	postJson<Webhook>('/workflow/webhooks', w);
+	postJson<Webhook>(lang('/workflow/webhooks'), w);
 export const updateWebhook = (
 	id: number,
 	w: Partial<{ name: string; enabled: boolean; rate_limit: number }>
-) => patchJson<Webhook>(`/workflow/webhooks/${id}`, w);
-export const rotateWebhook = (id: number) => postJson<Webhook>(`/workflow/webhooks/${id}/rotate`, {});
+) => patchJson<Webhook>(lang(`/workflow/webhooks/${id}`), w);
+export const rotateWebhook = (id: number) => postJson<Webhook>(lang(`/workflow/webhooks/${id}/rotate`), {});
 export const deleteWebhook = (id: number) => deleteResource(`/workflow/webhooks/${id}`);

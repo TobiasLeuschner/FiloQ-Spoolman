@@ -68,6 +68,10 @@
 	function firstIcon(w: Workflow): string | null {
 		return w.icon ?? catalog?.triggers.find((b) => b.type === w.trigger_types[0])?.icon ?? 'workflow';
 	}
+	function manualEntity(w: Workflow): string | null {
+		const e = w.definition.triggers.find((t) => t.type === 'manual')?.config.entity;
+		return typeof e === 'string' && e !== 'none' ? e : null;
+	}
 	function replace(w: Workflow) {
 		workflows = (workflows ?? []).map((x) => (x.id === w.id ? w : x));
 	}
@@ -275,6 +279,7 @@
 {#if running}
 	<RunDialog
 		workflow={running}
+		entity={manualEntity(running)}
 		onclose={() => {
 			running = null;
 			void load();

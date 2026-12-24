@@ -24,6 +24,8 @@ hand. See [documentation/WORKFLOWS.md](documentation/WORKFLOWS.md).
 * Web client: a *Workflows* page with the list, the history, webhooks and credentials, and an
   editor (When, Only if, Then, Otherwise) that checks the workflow as you build it, offers the
   variables of each place, tests it on a spool and starts from templates.
+* Workflows to run by hand appear as a button on the spools, filaments and manufacturers they are
+  for.
 
 Working exports and no zoom into fields on phones were released in
 [v0.37.1](https://github.com/TobiasLeuschner/FiloQ-Spoolman/releases/tag/v0.37.1), writing off the rest of a spool below

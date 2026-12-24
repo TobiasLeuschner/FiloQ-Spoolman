@@ -42,6 +42,7 @@
 	import { live } from '$lib/api/live';
 	import { makeSaver, makeExtraSaver } from '$lib/utils/saver';
 	import { trackSave } from '$lib/utils/autosave';
+	import RunWorkflowButton from '../workflows/RunWorkflowButton.svelte';
 	import * as m from '$lib/paraglide/messages';
 	import { auth } from '$lib/stores/auth.svelte';
 
@@ -255,6 +256,7 @@
 			     shortcut here rather than hide behind a menu. Delete stays enabled when
 			     spools block it: the dialog then explains why, which a greyed-out button
 			     never could. -->
+			<RunWorkflowButton entityType="filament" entityId={Number(filament.id)} />
 			<span class="sep" aria-hidden="true"></span>
 			<Button
 				variant="ghost"

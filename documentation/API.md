@@ -280,6 +280,10 @@ Administrators only (`manage` level **and** administrator rights; API keys never
 See [WORKFLOWS.md](WORKFLOWS.md) for what workflows do. Creating and changing them is for
 administrators; everyone who can read sees them and their runs.
 
+The problems the server finds in a definition (`issues`) and its refusals come in English, or in
+German with `?lang=de` or an `Accept-Language: de` header on any of these endpoints. The `code` of
+an issue stays the same in every language.
+
 | Endpoint | Level | |
 | --- | --- | --- |
 | `GET /workflow` | read | All workflows. A websocket on the same path announces changes to workflows (`added`, `updated`, `deleted`) and runs (`execution`). |

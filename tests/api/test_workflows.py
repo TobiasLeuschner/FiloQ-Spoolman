@@ -646,6 +646,27 @@ async def test_credentials_only_for_their_hosts(api: httpx.AsyncClient) -> None:
     assert any(i["code"] == "credential_host" for i in check["issues"])
 
 
+async def test_issues_in_german(api: httpx.AsyncClient) -> None:
+    definition = {
+        "triggers": [],
+        "actions": [{"id": "a1", "type": "spool.set_field", "config": {"value": {"mode": "now"}}}],
+    }
+    english = (await api.post("/workflow/validate", json={"definition": definition})).json()["issues"]
+    german = (await api.post("/workflow/validate", params={"lang": "de"}, json={"definition": definition})).json()[
+        "issues"
+    ]
+    by_code = {i["code"]: i["message"] for i in german}
+    assert {i["code"] for i in english} == set(by_code)
+    assert by_code["trigger_missing"] == "Füge einen Auslöser hinzu: Was soll diesen Workflow starten?"
+    assert by_code["config_missing"] == "Feld fehlt."
+    header = (
+        await api.post(
+            "/workflow/validate", headers={"Accept-Language": "de-DE,de;q=0.9"}, json={"definition": definition}
+        )
+    ).json()["issues"]
+    assert {i["message"] for i in header} == set(by_code.values())
+
+
 # Editing.
 
 

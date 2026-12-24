@@ -35,6 +35,9 @@ a spool you choose (see [Testing and the history](#testing-and-the-history)), *R
 history. If someone else saved the workflow while you were editing it, saving asks before it
 overwrites their version.
 
+A switched-on workflow with a *Run by hand* trigger for spools (or filaments, manufacturers) also
+appears as a button on each spool (filament, manufacturer): it runs the workflow for that one.
+
 
 | Trigger | Fires when |
 | --- | --- |

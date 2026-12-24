@@ -1937,5 +1937,6 @@
     "workflows.http.try": "Anfrage ausprobieren",
     "workflows.http.preview": "Anfrage anzeigen",
     "workflows.http.send": "Senden",
-    "workflows.http.missing": "Leere Variablen: {{names}}"
+    "workflows.http.missing": "Leere Variablen: {{names}}",
+    "workflows.runOn": "Workflow ausführen"
 }
