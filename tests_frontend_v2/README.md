@@ -43,6 +43,11 @@ client. Both complement the backend HTTP suite in
   re-applied by the inline script in `app.html` before first paint. The
   extra-fields manager is covered end to end — define a spool field, see the
   library's filter menu pick it up from the field metadata, then delete it again.
+- **`tests/workflows.spec.ts`** — the workflow editor and the case workflows were
+  built for: a workflow from the "Tag added → first used and opened at" template,
+  with "Opened at" a field of the test's own, is tested in the editor (which must
+  change nothing), saved, switched on, and then sets both dates when a tag is
+  linked to a spool through the API; the run shows up in its history.
 - **`tests/pwa.spec.ts`** — installability. The manifest and its icons are plain
   files in `client_v2/static/` rather than something a build plugin generates, so
   the suite checks the deployed artifact: the manifest is served at the deploy

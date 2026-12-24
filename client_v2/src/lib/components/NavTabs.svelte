@@ -27,6 +27,7 @@
 		{ href: '/history', label: m['nav.history'] },
 		{ href: '/labels', label: m['nav.labels'] },
 		{ href: '/stocktake', label: m['nav.stocktake'] },
+		{ href: '/workflows', label: m['nav.workflows'] },
 		{ href: '/settings', label: m['settings.header'] }
 	];
 

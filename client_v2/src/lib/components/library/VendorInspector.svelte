@@ -23,6 +23,7 @@
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import { makeSaver, makeExtraSaver } from '$lib/utils/saver';
 	import { trackSave } from '$lib/utils/autosave';
+	import RunWorkflowButton from '../workflows/RunWorkflowButton.svelte';
 	import * as m from '$lib/paraglide/messages';
 	import { auth } from '$lib/stores/auth.svelte';
 
@@ -138,6 +139,7 @@
 			</div>
 		</div>
 		<div class="actions">
+			<RunWorkflowButton entityType="vendor" entityId={Number(vendor.id)} />
 			<Button
 				variant="danger-ghost"
 				title={m['inspector.delete.vendor']()}

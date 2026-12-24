@@ -26,6 +26,7 @@
 	import VendorSection from './VendorSection.svelte';
 	import SpoolHistory from './SpoolHistory.svelte';
 	import ChangeFilamentModal from './ChangeFilamentModal.svelte';
+	import RunWorkflowButton from '../workflows/RunWorkflowButton.svelte';
 	import OverrideMark from './OverrideMark.svelte';
 	import type { Filament, Spool } from '$lib/types';
 	import { inventory } from '$lib/stores/inventory.svelte';
@@ -363,6 +364,7 @@
 					<span class="btn-label">{m['buttons.unArchive']()}</span>
 				{:else}<Archive size={15} /> <span class="btn-label">{m['buttons.archive']()}</span>{/if}
 			</Button>
+			<RunWorkflowButton entityType="spool" entityId={spool.id} />
 			<!-- Set apart from the things you do to a spool you are keeping. -->
 			<span class="sep" aria-hidden="true"></span>
 			<Button
@@ -832,7 +834,8 @@
 	   The label text is only visually hidden — it stays in the accessibility tree,
 	   so each button keeps its name — and min-width keeps a comfortable tap area. */
 	@container (max-width: 560px) {
-		.actions .btn-label {
+		/* :global so the labels of child buttons (run a workflow) shrink too. */
+		.actions :global(.btn-label) {
 			position: absolute;
 			width: 1px;
 			height: 1px;
