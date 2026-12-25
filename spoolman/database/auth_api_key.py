@@ -186,6 +186,24 @@ async def count_for_user(db: AsyncSession, user_id: int) -> int:
     return (await db.execute(stmt)).scalar_one()
 
 
+async def set_level(*, db: AsyncSession, key: models.AuthApiKey, level: Level) -> None:
+    """Change the level a key was issued at, keeping its secret.
+
+    Nothing is cached: :func:`resolve` reads the row on every request, so the new level
+    applies from the next request made with the key. As at creation, the caller refuses
+    a level above its own, and the cap against the owner's level still applies per
+    request.
+
+    Args:
+        db: The database session.
+        key: The key to change.
+        level: The new level.
+
+    """
+    key.level = str(level)
+    await db.commit()
+
+
 async def revoke(*, db: AsyncSession, key: models.AuthApiKey) -> None:
     """Stop a key from authenticating, keeping the row.
 

@@ -221,6 +221,7 @@ def test_key_cannot_manage_keys(owner: httpx.Client) -> None:
         assert_code(client.get("/auth/apikey"), 403)
         assert_code(client.post("/auth/apikey", json={"name": "child", "level": "read"}), 403)
         assert_code(client.post(f"/auth/apikey/{key_id}/revoke"), 403)
+        assert_code(client.patch(f"/auth/apikey/{key_id}", json={"level": "read"}), 403)
         assert_code(client.delete(f"/auth/apikey/{key_id}"), 403)
 
 
@@ -302,6 +303,56 @@ def test_key_is_capped_by_owner_level(owner: httpx.Client) -> None:
         client.close()
 
 
+def test_change_level_keeps_the_key(owner: httpx.Client) -> None:
+    """Changing a key's level takes effect on its next request, with the same secret."""
+    created = owner.post("/auth/apikey", json={"name": _unique("relevel"), "level": "read"})
+    assert_code(created, 201)
+    key = created.json()["key"]
+    key_id = created.json()["info"]["id"]
+    prefix = created.json()["info"]["prefix"]
+
+    with _keyed_client(key) as client:
+        assert_code(client.post("/vendor", json={"name": "should not exist"}), 403)
+
+        raised = owner.patch(f"/auth/apikey/{key_id}", json={"level": "manage"})
+        assert_code(raised, 200)
+        assert raised.json()["level"] == "manage"
+        assert raised.json()["effective_level"] == "manage"
+        assert raised.json()["prefix"] == prefix
+
+        vendor = client.post("/vendor", json={"name": _unique("relevel-vendor")})
+        assert_code(vendor, 200)
+        assert_code(owner.delete(f"/vendor/{vendor.json()['id']}"), 200)
+
+        assert_code(owner.patch(f"/auth/apikey/{key_id}", json={"level": "read"}), 200)
+        assert_code(client.post("/vendor", json={"name": "should not exist"}), 403)
+        assert_code(client.get("/spool"), 200)
+
+    assert_code(owner.patch(f"/auth/apikey/{key_id}", json={"level": "nonsense"}), 400)
+    assert_code(owner.patch("/auth/apikey/999999999", json={"level": "read"}), 404)
+
+
+def test_cannot_change_a_key_above_own_level(owner: httpx.Client) -> None:
+    """A read-level user cannot raise their key above read."""
+    username = _unique("releveler")
+    create_user(owner, username, level="read", password=READER_PASSWORD)
+    client, response = login(username=username, password=READER_PASSWORD)
+    assert_code(response, 200)
+    try:
+        created = client.post("/auth/apikey", json={"name": _unique("stays-read"), "level": "read"})
+        assert_code(created, 201)
+        key_id = created.json()["info"]["id"]
+
+        refused = client.patch(f"/auth/apikey/{key_id}", json={"level": "edit"})
+        assert_code(refused, 403)
+        assert "above your own" in refused.json()["message"]
+
+        listed = client.get("/auth/apikey")
+        assert next(item for item in listed.json() if item["id"] == key_id)["level"] == "read"
+    finally:
+        client.close()
+
+
 def test_revoke_stops_the_key_but_keeps_the_record(owner: httpx.Client) -> None:
     """A revoked key stops authenticating and stays visible as revoked."""
     created = owner.post("/auth/apikey", json={"name": _unique("revoked"), "level": "read"})
@@ -356,6 +407,7 @@ def test_keys_are_private_to_their_owner(owner: httpx.Client, reader: httpx.Clie
     assert all(item["id"] != key_id for item in listed.json())
 
     assert_code(reader.post(f"/auth/apikey/{key_id}/revoke"), 404)
+    assert_code(reader.patch(f"/auth/apikey/{key_id}", json={"level": "read"}), 404)
     assert_code(reader.delete(f"/auth/apikey/{key_id}"), 404)
 
 
