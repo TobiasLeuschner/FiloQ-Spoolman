@@ -43,6 +43,7 @@ async def create(
     name: str,
     level: Level,
     expires_days: int | None = None,
+    edit_workflows: bool = False,
 ) -> tuple[models.AuthApiKey, str]:
     """Issue a new API key.
 
@@ -60,6 +61,8 @@ async def create(
             above its own; the cap against the owner's current level is applied at
             every request instead, in :func:`spoolman.auth.apikey.effective_level`.
         expires_days: How long the key should live, or None for no expiry.
+        edit_workflows: Whether the key may edit workflows. The caller refuses this for
+            anyone but an administrator.
 
     Returns:
         tuple: The stored key and the complete plaintext key, which is the only time
@@ -79,6 +82,7 @@ async def create(
         expires=expires,
         last_used=None,
         revoked=False,
+        edit_workflows=edit_workflows,
     )
     db.add(key)
     await db.commit()
@@ -186,21 +190,31 @@ async def count_for_user(db: AsyncSession, user_id: int) -> int:
     return (await db.execute(stmt)).scalar_one()
 
 
-async def set_level(*, db: AsyncSession, key: models.AuthApiKey, level: Level) -> None:
-    """Change the level a key was issued at, keeping its secret.
+async def update(
+    *,
+    db: AsyncSession,
+    key: models.AuthApiKey,
+    level: Level | None = None,
+    edit_workflows: bool | None = None,
+) -> None:
+    """Change the level of a key or whether it may edit workflows, keeping its secret.
 
-    Nothing is cached: :func:`resolve` reads the row on every request, so the new level
+    Nothing is cached: :func:`resolve` reads the row on every request, so a change
     applies from the next request made with the key. As at creation, the caller refuses
-    a level above its own, and the cap against the owner's level still applies per
-    request.
+    a level above its own and the workflow right for anyone but an administrator, and
+    the cap against the owner's level still applies per request.
 
     Args:
         db: The database session.
         key: The key to change.
-        level: The new level.
+        level: The new level, or None to keep it.
+        edit_workflows: Whether the key may edit workflows, or None to keep it.
 
     """
-    key.level = str(level)
+    if level is not None:
+        key.level = str(level)
+    if edit_workflows is not None:
+        key.edit_workflows = edit_workflows
     await db.commit()
 
 

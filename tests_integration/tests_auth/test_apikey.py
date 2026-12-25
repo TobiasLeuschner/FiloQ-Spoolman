@@ -353,6 +353,74 @@ def test_cannot_change_a_key_above_own_level(owner: httpx.Client) -> None:
         client.close()
 
 
+def test_key_edits_workflows_only_when_allowed(owner: httpx.Client) -> None:
+    """A key edits workflows only with the opt-in, and gains no other administrator right.
+
+    The FiloQ app asks for the opt-in for the key it signs in with; a key created by hand
+    goes without it until its owner allows it.
+    """
+    created = owner.post("/auth/apikey", json={"name": _unique("wf-default"), "level": "manage"})
+    assert_code(created, 201)
+    assert created.json()["info"]["edit_workflows"] is False
+    key = created.json()["key"]
+    key_id = created.json()["info"]["id"]
+
+    with _keyed_client(key) as client:
+        assert client.get("/auth/session").json()["can_edit_workflows"] is False
+        assert_code(client.post("/workflow", json={"name": "should not exist"}), 403)
+
+        allowed = owner.patch(f"/auth/apikey/{key_id}", json={"edit_workflows": True})
+        assert_code(allowed, 200)
+        assert allowed.json()["edit_workflows"] is True
+        assert allowed.json()["level"] == "manage", "a change of the opt-in keeps the level"
+
+        assert client.get("/auth/session").json()["can_edit_workflows"] is True
+        workflow = client.post("/workflow", json={"name": _unique("by-key")})
+        assert_code(workflow, 201)
+        assert_code(client.delete(f"/workflow/{workflow.json()['id']}"), 204)
+
+        # Only workflows: credentials, webhooks, users and keys still need a session.
+        assert_code(client.get("/workflow/credentials"), 403)
+        assert_code(client.get("/workflow/webhooks"), 403)
+        assert_code(client.get("/auth/user"), 403)
+        assert_code(client.get("/auth/apikey"), 403)
+
+        assert_code(owner.patch(f"/auth/apikey/{key_id}", json={"edit_workflows": False}), 200)
+        assert_code(client.post("/workflow", json={"name": "should not exist"}), 403)
+
+
+def test_key_with_the_opt_in_needs_the_manage_level(owner: httpx.Client) -> None:
+    """The opt-in does not lift a key above its level."""
+    created = owner.post("/auth/apikey", json={"name": _unique("wf-edit"), "level": "edit", "edit_workflows": True})
+    assert_code(created, 201)
+    assert created.json()["info"]["edit_workflows"] is True
+
+    with _keyed_client(created.json()["key"]) as client:
+        assert client.get("/auth/session").json()["can_edit_workflows"] is False
+        assert_code(client.post("/workflow", json={"name": "should not exist"}), 403)
+
+
+def test_only_administrators_allow_keys_to_edit_workflows(owner: httpx.Client) -> None:
+    """A user who is not an administrator cannot give a key the workflow right."""
+    username = _unique("wf-user")
+    create_user(owner, username, level="manage", password=READER_PASSWORD)
+    client, response = login(username=username, password=READER_PASSWORD)
+    assert_code(response, 200)
+    try:
+        refused = client.post(
+            "/auth/apikey", json={"name": _unique("wf-refused"), "level": "manage", "edit_workflows": True}
+        )
+        assert_code(refused, 403)
+
+        created = client.post("/auth/apikey", json={"name": _unique("wf-plain"), "level": "manage"})
+        assert_code(created, 201)
+        key_id = created.json()["info"]["id"]
+        assert_code(client.patch(f"/auth/apikey/{key_id}", json={"edit_workflows": True}), 403)
+        assert_code(client.patch(f"/auth/apikey/{key_id}", json={"edit_workflows": False}), 200)
+    finally:
+        client.close()
+
+
 def test_revoke_stops_the_key_but_keeps_the_record(owner: httpx.Client) -> None:
     """A revoked key stops authenticating and stays visible as revoked."""
     created = owner.post("/auth/apikey", json={"name": _unique("revoked"), "level": "read"})

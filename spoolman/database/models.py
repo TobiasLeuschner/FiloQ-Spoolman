@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import BigInteger, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import BigInteger, ForeignKey, Index, Integer, String, Text, false
 from sqlalchemy.ext.asyncio import AsyncAttrs
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -392,6 +392,11 @@ class AuthApiKey(Base):
     expires: Mapped[datetime | None] = mapped_column()
     last_used: Mapped[datetime | None] = mapped_column()
     revoked: Mapped[bool] = mapped_column()
+    edit_workflows: Mapped[bool] = mapped_column(
+        default=False,
+        server_default=false(),
+        comment="Whether the key may edit workflows, if its owner is an administrator.",
+    )
 
 
 class AuthAuditLog(Base):

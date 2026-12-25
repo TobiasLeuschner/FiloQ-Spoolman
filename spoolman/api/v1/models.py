@@ -1069,6 +1069,13 @@ class AuthSessionInfo(BaseModel):
     level: str = Field(description="Effective permission level. 'manage' when auth is disabled.")
     is_admin: bool = Field(description="Whether the caller administers other users.")
     is_owner: bool = Field(description="Whether the caller owns the instance.")
+    can_edit_workflows: bool = Field(
+        default=False,
+        description=(
+            "Whether the caller may create and change workflows: an administrator, or an API key an "
+            "administrator allowed to."
+        ),
+    )
     user: AuthUserInfo | None = Field(default=None, description="The signed-in user, if any.")
 
 
@@ -1139,6 +1146,13 @@ class AuthApiKeyInfo(BaseModel):
     )
     revoked: bool = Field(description="Whether the key has been withdrawn.")
     expired: bool = Field(description="Whether the key's expiry has passed.")
+    edit_workflows: bool = Field(
+        default=False,
+        description=(
+            "Whether the key may create and change workflows. Only takes effect while its owner is an "
+            "administrator and the key has the manage level."
+        ),
+    )
 
     @staticmethod
     def from_db(key: models.AuthApiKey, owner_level: str) -> "AuthApiKeyInfo":
@@ -1154,6 +1168,7 @@ class AuthApiKeyInfo(BaseModel):
             last_used=key.last_used,
             revoked=key.revoked,
             expired=key.expires is not None and key.expires <= datetime.utcnow(),
+            edit_workflows=bool(key.edit_workflows),
         )
 
 
@@ -1178,14 +1193,26 @@ class ApiKeyCreateRequest(BaseModel):
         le=MAX_KEY_EXPIRY_DAYS,
         description="How many days the key should live for. Omit for a key that never expires.",
     )
+    edit_workflows: bool = Field(
+        default=False,
+        description=(
+            "Allow the key to create and change workflows, which API keys otherwise cannot. Only for "
+            "administrators. The FiloQ app asks for this for the key it signs in with."
+        ),
+    )
 
 
 class ApiKeyUpdateRequest(BaseModel):
-    """A change to an existing API key."""
+    """A change to an existing API key. Fields left out stay as they are."""
 
-    level: str = Field(
+    level: str | None = Field(
+        default=None,
         description="New permission level. May not exceed the caller's own level. The key itself stays the same.",
         examples=["read"],
+    )
+    edit_workflows: bool | None = Field(
+        default=None,
+        description="Allow or stop the key creating and changing workflows. Allowing it is only for administrators.",
     )
 
 

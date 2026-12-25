@@ -18,6 +18,12 @@ is open: every workflow runs exactly once per event.
 Only administrators create and change workflows, credentials and webhooks. Everyone who can read
 sees the workflows and their history. Running a workflow by hand needs edit rights.
 
+API keys cannot change workflows, unless an administrator allows it for one of their keys with the
+manage level: *May edit workflows* on the key in *Account → API keys*. Such a key creates and
+changes workflows and nothing else of an administrator's; credentials and webhooks still need a
+signed-in administrator. The FiloQ app turns this on for the key it creates when an administrator
+connects it; a key made by hand goes without it.
+
 ## In the web client
 
 *Workflows* in the top bar lists all workflows: switch them on and off, run them by hand, duplicate,

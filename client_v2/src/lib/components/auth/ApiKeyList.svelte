@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Card from '$components/Card.svelte';
 	import Button from '$components/Button.svelte';
+	import Checkbox from '$components/Checkbox.svelte';
 	import SecretReveal from './SecretReveal.svelte';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Ban from '@lucide/svelte/icons/ban';
@@ -10,7 +11,7 @@
 		deleteApiKey,
 		listApiKeys,
 		revokeApiKey,
-		updateApiKeyLevel,
+		updateApiKey,
 		type ApiKeyCreated,
 		type ApiKeyInfo,
 		type Level
@@ -38,11 +39,14 @@
 	let name = $state('');
 	let level = $state<Level>('read');
 	let expiresDays = $state<number | null>(90);
+	// Off for a key made here; the FiloQ app asks for it for the key it signs in with.
+	let editWorkflows = $state(false);
 	let formError = $state('');
 
 	// The key whose level is being changed, and the level chosen for it.
 	let editingId = $state<number | null>(null);
 	let editLevel = $state<Level>('read');
+	let editWorkflowsChoice = $state(false);
 	let editSaving = $state(false);
 	let editError = $state('');
 
@@ -75,6 +79,7 @@
 		// small as the job needs, and the common case really is a read-only scraper.
 		level = 'read';
 		expiresDays = 90;
+		editWorkflows = false;
 		formError = '';
 		creating = true;
 	}
@@ -88,7 +93,7 @@
 		submitting = true;
 		formError = '';
 		try {
-			revealed = await createApiKey(name.trim(), level, expiresDays);
+			revealed = await createApiKey(name.trim(), level, expiresDays, auth.isAdmin && editWorkflows);
 			creating = false;
 			await load();
 		} catch (e) {
@@ -105,6 +110,7 @@
 		// the strongest level they can still choose.
 		const options = grantableLevels(auth.level);
 		editLevel = options.includes(key.level) ? key.level : options[options.length - 1];
+		editWorkflowsChoice = key.edit_workflows ?? false;
 		editError = '';
 	}
 
@@ -113,7 +119,10 @@
 		editSaving = true;
 		editError = '';
 		try {
-			await updateApiKeyLevel(key.id, editLevel);
+			const change: { level?: Level; edit_workflows?: boolean } = {};
+			if (editLevel !== key.level) change.level = editLevel;
+			if (editWorkflowsChoice !== (key.edit_workflows ?? false)) change.edit_workflows = editWorkflowsChoice;
+			await updateApiKey(key.id, change);
 			editingId = null;
 			await load();
 		} catch (e) {
@@ -189,6 +198,9 @@
 					</div>
 					<div class="key-meta">
 						{levelLabel(key.effective_level)}
+						{#if key.edit_workflows}
+							· {m['account.keyEditWorkflowsOn']()}
+						{/if}
 						{#if key.effective_level !== key.level}
 							<!-- The key outranks its owner, so the server is capping it. Saying
 							     so beats silently showing a level it does not actually have. -->
@@ -246,10 +258,23 @@
 						{/each}
 					</select>
 					<p class="hint">{levelDescription(editLevel)}</p>
+					{#if auth.isAdmin || key.edit_workflows}
+						<Checkbox
+							bind:checked={editWorkflowsChoice}
+							disabled={editSaving || (!auth.isAdmin && !editWorkflowsChoice)}
+							label={m['account.keyEditWorkflows']()}
+						/>
+						<p class="hint">{m['account.keyEditWorkflowsHint']()}</p>
+					{/if}
 					<p class="hint">{m['account.keyChangeLevelHint']()}</p>
 					{#if editError}<p class="error" role="alert">{editError}</p>{/if}
 					<div class="form-actions">
-						<Button type="submit" variant="primary" disabled={editSaving || editLevel === key.level}>
+						<Button
+							type="submit"
+							variant="primary"
+							disabled={editSaving ||
+								(editLevel === key.level && editWorkflowsChoice === (key.edit_workflows ?? false))}
+						>
 							{m['buttons.save']()}
 						</Button>
 						<Button variant="ghost" onclick={() => (editingId = null)}>{m['buttons.cancel']()}</Button>
@@ -295,6 +320,15 @@
 					</option>
 				{/each}
 			</select>
+
+			{#if auth.isAdmin}
+				<Checkbox
+					bind:checked={editWorkflows}
+					disabled={submitting}
+					label={m['account.keyEditWorkflows']()}
+				/>
+				<p class="hint">{m['account.keyEditWorkflowsHint']()}</p>
+			{/if}
 
 			{#if formError}<p class="error" role="alert">{formError}</p>{/if}
 

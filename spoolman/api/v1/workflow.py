@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from spoolman import outbound, secretbox
 from spoolman.api.v1.models import Message
 from spoolman.auth import audit
-from spoolman.auth.dependencies import require_admin, require_level, ws_authenticated
+from spoolman.auth.dependencies import require_admin, require_level, require_workflow_admin, ws_authenticated
 from spoolman.auth.levels import Level
 from spoolman.auth.principal import Principal
 from spoolman.database import models
@@ -556,7 +556,7 @@ async def get_execution(db: Annotated[AsyncSession, Depends(get_db_session)], ex
     "/executions/{execution_id}/cancel",
     name="Cancel a waiting run",
     responses={404: {"model": Message}, 409: {"model": Message}},
-    dependencies=[Depends(require_admin())],
+    dependencies=[Depends(require_workflow_admin())],
 )
 async def cancel_execution(db: Annotated[AsyncSession, Depends(get_db_session)], execution_id: int) -> ExecutionOut:
     row = await db.get(models.WorkflowExecution, execution_id)
@@ -575,7 +575,7 @@ async def cancel_execution(db: Annotated[AsyncSession, Depends(get_db_session)],
     name="Delete a run",
     status_code=204,
     responses={404: {"model": Message}},
-    dependencies=[Depends(require_admin())],
+    dependencies=[Depends(require_workflow_admin())],
 )
 async def delete_execution(db: Annotated[AsyncSession, Depends(get_db_session)], execution_id: int) -> Response:
     row = await db.get(models.WorkflowExecution, execution_id)
@@ -590,7 +590,7 @@ async def delete_execution(db: Annotated[AsyncSession, Depends(get_db_session)],
     "/executions",
     name="Delete finished runs",
     description="Deletes the finished runs, of one workflow or of all. Waiting runs stay.",
-    dependencies=[Depends(require_admin())],
+    dependencies=[Depends(require_workflow_admin())],
 )
 async def purge_executions(
     db: Annotated[AsyncSession, Depends(get_db_session)], workflow_id: int | None = None
@@ -610,7 +610,7 @@ async def purge_executions(
     "/validate",
     name="Check a definition",
     description="The definition normalised, with what would not work. Saves nothing.",
-    dependencies=[Depends(require_admin())],
+    dependencies=[Depends(require_workflow_admin())],
 )
 async def validate(db: Annotated[AsyncSession, Depends(get_db_session)], body: ValidateIn) -> ValidateOut:
     normalized, issues = await _check(db, body.definition, body.workflow_id)
@@ -628,7 +628,7 @@ async def validate(db: Annotated[AsyncSession, Depends(get_db_session)], body: V
         "Runs a definition against copies of the data: what each step would do, with the values before and after. "
         "Changes nothing and sends nothing; HTTP steps answer with the given or the sample responses."
     ),
-    dependencies=[Depends(require_admin())],
+    dependencies=[Depends(require_workflow_admin())],
 )
 async def simulate(db: Annotated[AsyncSession, Depends(get_db_session)], body: SimulateIn) -> dict[str, Any]:
     normalized, issues = await _check(db, body.definition, body.workflow_id)
@@ -644,7 +644,7 @@ async def simulate(db: Annotated[AsyncSession, Depends(get_db_session)], body: S
     "/http-test",
     name="Try an HTTP request",
     description="Fills in an HTTP request step and shows what would be sent; with send, sends it and shows the answer.",
-    dependencies=[Depends(require_admin())],
+    dependencies=[Depends(require_workflow_admin())],
 )
 async def http_test(db: Annotated[AsyncSession, Depends(get_db_session)], body: HttpTestIn) -> dict[str, Any]:
     step = {"id": "test", "type": "http.request", "config": body.config}
@@ -778,7 +778,7 @@ async def list_templates(db: Annotated[AsyncSession, Depends(get_db_session)], l
     "/templates",
     name="Save a template",
     status_code=201,
-    dependencies=[Depends(require_admin())],
+    dependencies=[Depends(require_workflow_admin())],
 )
 async def create_template(db: Annotated[AsyncSession, Depends(get_db_session)], body: TemplateIn) -> TemplateOut:
     row = models.WorkflowTemplate(
@@ -800,7 +800,7 @@ async def create_template(db: Annotated[AsyncSession, Depends(get_db_session)], 
     name="Delete a saved template",
     status_code=204,
     responses={404: {"model": Message}},
-    dependencies=[Depends(require_admin())],
+    dependencies=[Depends(require_workflow_admin())],
 )
 async def delete_template(db: Annotated[AsyncSession, Depends(get_db_session)], template_id: int) -> Response:
     row = await db.get(models.WorkflowTemplate, template_id)
@@ -816,7 +816,7 @@ async def delete_template(db: Annotated[AsyncSession, Depends(get_db_session)], 
     name="Fill in a template",
     description="The template's definition with its parameters filled in, checked. Creates nothing.",
     responses={400: {"model": Message}, 404: {"model": Message}},
-    dependencies=[Depends(require_admin())],
+    dependencies=[Depends(require_workflow_admin())],
 )
 async def use_template(
     db: Annotated[AsyncSession, Depends(get_db_session)], template_id: str, body: TemplateUse
@@ -850,7 +850,7 @@ async def use_template(
         "Workflows as a document to import elsewhere. Credentials are never exported: their names are, so an "
         "import can connect to credentials of the same name."
     ),
-    dependencies=[Depends(require_admin())],
+    dependencies=[Depends(require_workflow_admin())],
 )
 async def export(db: Annotated[AsyncSession, Depends(get_db_session)], ids: str | None = None) -> dict[str, Any]:
     stmt = sqlalchemy.select(models.Workflow).order_by(models.Workflow.id)
@@ -920,7 +920,7 @@ def _remap(node: Any, mapping: dict[str, dict[int, int | None]]) -> Any:  # noqa
 async def import_workflows(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    principal: Annotated[Principal, Depends(require_admin())],
+    principal: Annotated[Principal, Depends(require_workflow_admin())],
     body: ImportIn,
 ) -> Response:
     document = body.document
@@ -1331,7 +1331,7 @@ async def call_webhook(request: Request, db: Annotated[AsyncSession, Depends(get
 async def create(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    principal: Annotated[Principal, Depends(require_admin())],
+    principal: Annotated[Principal, Depends(require_workflow_admin())],
     body: WorkflowIn,
 ) -> Response:
     normalized, issues = await _check(db, body.definition, None)
@@ -1384,7 +1384,7 @@ async def get(db: Annotated[AsyncSession, Depends(get_db_session)], workflow_id:
 async def update(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    principal: Annotated[Principal, Depends(require_admin())],
+    principal: Annotated[Principal, Depends(require_workflow_admin())],
     workflow_id: int,
     body: WorkflowUpdate,
 ) -> Response:
@@ -1432,7 +1432,7 @@ async def update(
 async def set_enabled(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    principal: Annotated[Principal, Depends(require_admin())],
+    principal: Annotated[Principal, Depends(require_workflow_admin())],
     workflow_id: int,
     body: WorkflowEnabled,
 ) -> Response:
@@ -1468,7 +1468,7 @@ async def set_enabled(
 async def duplicate(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    principal: Annotated[Principal, Depends(require_admin())],
+    principal: Annotated[Principal, Depends(require_workflow_admin())],
     workflow_id: int,
 ) -> Response:
     source = await _workflow(db, workflow_id)
@@ -1503,7 +1503,7 @@ async def duplicate(
 async def delete(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    principal: Annotated[Principal, Depends(require_admin())],
+    principal: Annotated[Principal, Depends(require_workflow_admin())],
     workflow_id: int,
 ) -> Response:
     row = await _workflow(db, workflow_id)
