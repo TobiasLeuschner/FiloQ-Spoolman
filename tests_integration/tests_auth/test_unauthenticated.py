@@ -74,6 +74,7 @@ GATED_ROUTES: list[tuple[str, str, str]] = [
     # A key that could mint a key would be unrevocable in practice.
     ("GET", "/auth/apikey", "read"),
     ("POST", "/auth/apikey", "read"),
+    ("PATCH", "/auth/apikey/1", "read"),
     ("POST", "/auth/apikey/1/revoke", "read"),
     ("DELETE", "/auth/apikey/1", "read"),
     # FiloQ Spoolman extensions. The feature list, the backup status (so a client can
@@ -357,7 +358,7 @@ def test_every_gated_route_is_listed() -> None:
     and thresholds, CSV import, bulk edits, the location export and backups. Workflows
     add 35.
     """
-    assert len(GATED_ROUTES) == 167
+    assert len(GATED_ROUTES) == 168
 
 
 @pytest.mark.parametrize(

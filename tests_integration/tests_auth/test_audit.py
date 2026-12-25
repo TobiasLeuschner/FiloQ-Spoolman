@@ -91,6 +91,13 @@ def test_user_and_key_changes_are_recorded(owner: httpx.Client) -> None:
     assert key_entry["detail"]["prefix"] == created.json()["info"]["prefix"]
     assert key_entry["actor_kind"] == "user"
 
+    # Changing the level records the old and the new level.
+    key_id = created.json()["info"]["id"]
+    assert_code(owner.patch(f"/auth/apikey/{key_id}", json={"level": "edit"}), 200)
+    entries = _entries(owner, limit=200)
+    updated = next(entry for entry in entries if entry["event"] == "apikey.updated" and entry["target"] == key_name)
+    assert updated["detail"] == {"prefix": key_entry["detail"]["prefix"], "from": "read", "to": "edit"}
+
 
 def test_entries_survive_the_account_that_made_them(owner: httpx.Client) -> None:
     """Deleting a user detaches its entries instead of erasing them.

@@ -69,6 +69,7 @@ class AuditEvent(StrEnum):
     USER_DELETED = "user.deleted"
 
     APIKEY_CREATED = "apikey.created"
+    APIKEY_UPDATED = "apikey.updated"
     APIKEY_REVOKED = "apikey.revoked"
     APIKEY_DELETED = "apikey.deleted"
 

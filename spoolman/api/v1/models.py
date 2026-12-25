@@ -1180,6 +1180,15 @@ class ApiKeyCreateRequest(BaseModel):
     )
 
 
+class ApiKeyUpdateRequest(BaseModel):
+    """A change to an existing API key."""
+
+    level: str = Field(
+        description="New permission level. May not exceed the caller's own level. The key itself stays the same.",
+        examples=["read"],
+    )
+
+
 class AuthUserCreateRequest(BaseModel):
     """An account for an administrator to create."""
 

@@ -1,4 +1,4 @@
-import { deleteResource, getJson, postJson } from './http';
+import { deleteResource, getJson, patchJson, postJson } from './http';
 
 // The /api/v1/auth endpoints. Every one of these is reachable without being signed in
 // (except changePassword), because they are how a session is obtained in the first
@@ -109,6 +109,11 @@ export function createApiKey(name: string, level: Level, expiresDays: number | n
 		level,
 		expires_days: expiresDays
 	});
+}
+
+/** Change a key's level. The secret stays the same; the level applies from the key's next request. */
+export function updateApiKeyLevel(id: number, level: Level): Promise<ApiKeyInfo> {
+	return patchJson<ApiKeyInfo>(`/auth/apikey/${id}`, { level });
 }
 
 export function revokeApiKey(id: number): Promise<ApiKeyInfo> {

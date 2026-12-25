@@ -146,6 +146,56 @@ async def create(
     return JSONResponse(status_code=CREATED, content=jsonable_encoder(created, exclude_none=True))
 
 
+@router.patch(
+    "/{key_id}",
+    name="Change an API key",
+    description=(
+        "Change the permission level of one of your keys. The key itself stays the same, so "
+        "nothing has to be reconfigured where it is used; the new level applies from the next "
+        "request made with it. As when creating a key, the level may not exceed your own."
+    ),
+    response_model=models.AuthApiKeyInfo,
+    responses={400: {"model": models.Message}, 403: {"model": models.Message}, 404: {"model": models.Message}},
+)
+async def update(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    principal: Annotated[Principal, Depends(require_user())],
+    key_id: int,
+    body: models.ApiKeyUpdateRequest,
+) -> Response:
+    try:
+        key = await auth_api_key_db.get_by_id(db, key_id)
+    except ItemNotFoundError as exc:
+        return _message(NOT_FOUND, str(exc))
+
+    if key.user_id != principal.user_id:
+        # 404 rather than 403, as for revoke.
+        return _message(NOT_FOUND, f"No API key with ID {key_id} found.")
+
+    try:
+        level = parse_level(body.level)
+    except ValueError as exc:
+        return _message(BAD_REQUEST, str(exc))
+
+    if not covers(principal.level, level):
+        return _message(FORBIDDEN, f"You cannot set a key to the '{level}' level, which is above your own.")
+
+    previous = key.level
+    if previous != str(level):
+        await auth_api_key_db.set_level(db=db, key=key, level=level)
+        await record(
+            request,
+            AuditEvent.APIKEY_UPDATED,
+            principal=principal,
+            target=key.name,
+            detail={"prefix": key.prefix, "from": previous, "to": str(level)},
+        )
+
+    user = await auth_user_db.get_by_id(db, key.user_id)
+    return JSONResponse(content=jsonable_encoder(models.AuthApiKeyInfo.from_db(key, user.level), exclude_none=True))
+
+
 @router.post(
     "/{key_id}/revoke",
     name="Revoke an API key",

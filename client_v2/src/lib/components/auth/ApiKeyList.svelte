@@ -4,11 +4,13 @@
 	import SecretReveal from './SecretReveal.svelte';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Ban from '@lucide/svelte/icons/ban';
+	import Pencil from '@lucide/svelte/icons/pencil';
 	import {
 		createApiKey,
 		deleteApiKey,
 		listApiKeys,
 		revokeApiKey,
+		updateApiKeyLevel,
 		type ApiKeyCreated,
 		type ApiKeyInfo,
 		type Level
@@ -19,7 +21,7 @@
 	import { grantableLevels, levelDescription, levelLabel } from '$lib/utils/levels';
 	import * as m from '$lib/paraglide/messages';
 
-	// The account page's key manager: list, create, revoke, delete.
+	// The account page's key manager: list, create, change the level of, revoke, delete.
 	//
 	// The one thing this screen must get right is that a new key's secret is shown
 	// once. The server hashes it and cannot produce it again, so the reveal panel stays
@@ -37,6 +39,12 @@
 	let level = $state<Level>('read');
 	let expiresDays = $state<number | null>(90);
 	let formError = $state('');
+
+	// The key whose level is being changed, and the level chosen for it.
+	let editingId = $state<number | null>(null);
+	let editLevel = $state<Level>('read');
+	let editSaving = $state(false);
+	let editError = $state('');
 
 	// The plaintext key, held only until dismissed. Never written anywhere else.
 	let revealed = $state<ApiKeyCreated | null>(null);
@@ -88,6 +96,31 @@
 			formError = m['account.keysFailed']();
 		} finally {
 			submitting = false;
+		}
+	}
+
+	function startEdit(key: ApiKeyInfo) {
+		editingId = key.id;
+		// A key issued above what the user may grant now (they were demoted) starts at
+		// the strongest level they can still choose.
+		const options = grantableLevels(auth.level);
+		editLevel = options.includes(key.level) ? key.level : options[options.length - 1];
+		editError = '';
+	}
+
+	async function saveLevel(key: ApiKeyInfo) {
+		if (editSaving) return;
+		editSaving = true;
+		editError = '';
+		try {
+			await updateApiKeyLevel(key.id, editLevel);
+			editingId = null;
+			await load();
+		} catch (e) {
+			console.error('Failed to change the level of an API key', e);
+			editError = m['account.keyChangeLevelFailed']();
+		} finally {
+			editSaving = false;
 		}
 	}
 
@@ -170,6 +203,16 @@
 						<button
 							type="button"
 							class="icon"
+							onclick={() => (editingId === key.id ? (editingId = null) : startEdit(key))}
+							aria-label={m['account.keyChangeLevel']()}
+							aria-expanded={editingId === key.id}
+							title={m['account.keyChangeLevel']()}
+						>
+							<Pencil size={15} />
+						</button>
+						<button
+							type="button"
+							class="icon"
 							onclick={() => revoke(key)}
 							aria-label={m['account.keyRevoke']()}
 							title={m['account.keyRevoke']()}
@@ -188,6 +231,31 @@
 					</button>
 				</div>
 			</div>
+			{#if editingId === key.id}
+				<form
+					class="form level-form"
+					onsubmit={(e) => {
+						e.preventDefault();
+						saveLevel(key);
+					}}
+				>
+					<label for="key-edit-level-{key.id}">{m['account.keyLevel']()}</label>
+					<select id="key-edit-level-{key.id}" bind:value={editLevel} disabled={editSaving}>
+						{#each grantableLevels(auth.level) as option (option)}
+							<option value={option}>{levelLabel(option)}</option>
+						{/each}
+					</select>
+					<p class="hint">{levelDescription(editLevel)}</p>
+					<p class="hint">{m['account.keyChangeLevelHint']()}</p>
+					{#if editError}<p class="error" role="alert">{editError}</p>{/if}
+					<div class="form-actions">
+						<Button type="submit" variant="primary" disabled={editSaving || editLevel === key.level}>
+							{m['buttons.save']()}
+						</Button>
+						<Button variant="ghost" onclick={() => (editingId = null)}>{m['buttons.cancel']()}</Button>
+					</div>
+				</form>
+			{/if}
 		{/each}
 	{/if}
 </Card>
@@ -334,6 +402,10 @@
 		flex-direction: column;
 		gap: 6px;
 		padding: 14px 16px;
+	}
+
+	.level-form {
+		padding-top: 0;
 	}
 
 	.form label {
