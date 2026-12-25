@@ -38,10 +38,18 @@ export function emptyDefinition(): Definition {
 	};
 }
 
+/**
+ * A deep copy of a JSON value. Not structuredClone: the catalog and the definition being
+ * edited live in Svelte state, whose proxies structuredClone refuses to copy.
+ */
+export function cloneJson<T>(value: T): T {
+	return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T);
+}
+
 function defaults(block: Block): Record<string, unknown> {
 	const config: Record<string, unknown> = {};
 	for (const f of block.config) {
-		if (f.default !== null && f.default !== undefined) config[f.key] = structuredClone(f.default);
+		if (f.default !== null && f.default !== undefined) config[f.key] = cloneJson(f.default);
 	}
 	return config;
 }
@@ -56,7 +64,7 @@ export function newStep(block: Block, preset?: Record<string, unknown>): Step {
 		type: block.type,
 		name: '',
 		enabled: true,
-		config: { ...defaults(block), ...structuredClone(preset ?? {}) },
+		config: { ...defaults(block), ...cloneJson(preset ?? {}) },
 		condition: null,
 		on_error: 'stop'
 	};
@@ -69,7 +77,7 @@ export function newStep(block: Block, preset?: Record<string, unknown>): Step {
 
 /** A copy with new ids throughout, so the copy's results do not collide with the original's. */
 export function copyStep(step: Step): Step {
-	const copy = structuredClone(step) as Step;
+	const copy = cloneJson(step);
 	const renew = (s: Step) => {
 		s.id = newId();
 		for (const key of ['then', 'else', 'steps', 'error_steps'] as const) s[key]?.forEach(renew);

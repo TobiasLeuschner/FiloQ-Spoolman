@@ -144,3 +144,50 @@ test("a workflow run by hand from the spool it is for", async ({ page, request }
     await request.delete(`${API_BASE}/vendor/${vendor.id}`);
   }
 });
+
+test("every entry of the trigger and step pickers can be chosen, presets included", async ({ page }) => {
+  // Opens the picker once per entry, some fifty times.
+  test.setTimeout(120_000);
+  await openApp(page);
+  await page.goto("/workflows/edit");
+  await expect(page.getByRole("heading", { name: "When" })).toBeVisible();
+
+  for (const [open, title] of [
+    [() => page.getByRole("button", { name: /^(Add trigger|Add another trigger)$/ }).first(), "Choose a trigger"],
+    // The top level's button: an "If" step brings buttons of its own, whose picker leaves out "Wait".
+    [
+      () => page.locator(".steps:not(article .steps) > button.add").filter({ hasText: "Add step" }).first(),
+      "Choose a step",
+    ],
+  ] as const) {
+    await open().click();
+    const dialog = page.getByRole("dialog", { name: title });
+    const count = await dialog.locator("button.item").count();
+    expect(count).toBeGreaterThan(5);
+    await dialog.getByRole("button", { name: "Close" }).click();
+
+    for (let i = 0; i < count; i++) {
+      await open().click();
+      const entry = dialog.locator("button.item").nth(i);
+      const label = await entry.locator(".label").innerText();
+      await entry.click();
+      await expect(dialog, `“${label}” closes the picker`).toBeHidden();
+    }
+  }
+});
+
+test("a step can be duplicated", async ({ page }) => {
+  await openApp(page);
+  await page.goto("/workflows/edit");
+  const add = page.locator(".steps:not(article .steps) > button.add").filter({ hasText: "Add step" }).first();
+  await add.click();
+  await page
+    .getByRole("dialog", { name: "Choose a step" })
+    .getByRole("button", { name: /^Set field/ })
+    .first()
+    .click();
+  const steps = page.locator(".steps:not(article .steps) > article");
+  await expect(steps).toHaveCount(1);
+  await steps.first().getByRole("button", { name: "Duplicate" }).click();
+  await expect(steps).toHaveCount(2);
+});
