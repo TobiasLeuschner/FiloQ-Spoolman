@@ -145,34 +145,138 @@ test("a workflow run by hand from the spool it is for", async ({ page, request }
   }
 });
 
-test("every entry of the trigger and step pickers can be chosen, presets included", async ({ page }) => {
-  // Opens the picker once per entry, some fifty times.
-  test.setTimeout(120_000);
+test("every trigger and step can be chosen and its settings used", async ({ page }) => {
+  // Opens a fresh editor per entry, some fifty times, and works every setting of it.
+  test.setTimeout(600_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   await openApp(page);
-  await page.goto("/workflows/edit");
-  await expect(page.getByRole("heading", { name: "When" })).toBeVisible();
 
-  for (const [open, title] of [
-    [() => page.getByRole("button", { name: /^(Add trigger|Add another trigger)$/ }).first(), "Choose a trigger"],
-    // The top level's button: an "If" step brings buttons of its own, whose picker leaves out "Wait".
-    [
-      () => page.locator(".steps:not(article .steps) > button.add").filter({ hasText: "Add step" }).first(),
-      "Choose a step",
-    ],
-  ] as const) {
-    await open().click();
-    const dialog = page.getByRole("dialog", { name: title });
+  const kinds = [
+    {
+      title: "Choose a trigger",
+      open: () => page.getByRole("button", { name: /^(Add trigger|Add another trigger)$/ }).first(),
+      card: () => page.locator("article.trigger").last(),
+    },
+    {
+      title: "Choose a step",
+      // The top level's button: an "If" step brings buttons of its own, whose picker leaves out "Wait".
+      open: () => page.locator(".steps:not(article .steps) > button.add").filter({ hasText: "Add step" }).first(),
+      card: () => page.locator(".steps:not(article .steps) > article").last(),
+    },
+  ];
+  for (const kind of kinds) {
+    await page.goto("/workflows/edit");
+    await kind.open().click();
+    const dialog = page.getByRole("dialog", { name: kind.title });
     const count = await dialog.locator("button.item").count();
     expect(count).toBeGreaterThan(5);
-    await dialog.getByRole("button", { name: "Close" }).click();
 
     for (let i = 0; i < count; i++) {
-      await open().click();
+      await page.goto("/workflows/edit");
+      await kind.open().click();
       const entry = dialog.locator("button.item").nth(i);
       const label = await entry.locator(".label").innerText();
       await entry.click();
       await expect(dialog, `“${label}” closes the picker`).toBeHidden();
+      const card = kind.card();
+      await expect(card, `“${label}” is added`).toBeVisible();
+
+      // Every choice of every drop-down, which also shows the settings that depend on it.
+      const selects = card.locator(".body select");
+      for (let n = 0; n < (await selects.count()); n++) {
+        const select = selects.nth(n);
+        if (!(await select.isVisible()) || (await select.isDisabled())) continue;
+        const values = await select
+          .locator("option")
+          .evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+        for (const value of values) await select.selectOption(value);
+        await select.selectOption(values[0]);
+      }
+      // Text, numbers and switches.
+      const inputs = card.locator(".body input:not([type=checkbox]):not([type=radio]):visible, .body textarea:visible");
+      for (let n = 0; n < (await inputs.count()); n++) {
+        const input = inputs.nth(n);
+        if (await input.isDisabled()) continue;
+        const type = await input.getAttribute("type");
+        await input.fill(type === "number" ? "1" : type === "date" ? "2026-01-01" : type === "time" ? "08:00" : "1");
+      }
+      const checks = card.locator(".body input[type=checkbox]:visible");
+      for (let n = 0; n < (await checks.count()); n++) {
+        if (!(await checks.nth(n).isDisabled())) await checks.nth(n).click();
+      }
+      // The variable list of a text setting inserts a variable.
+      const insert = card.getByRole("button", { name: "Insert a variable" }).first();
+      if (await insert.isVisible()) {
+        await insert.click();
+        const vars = page.getByRole("dialog", { name: "Variables" });
+        await vars.locator("button.item").first().click();
+        await expect(vars).toBeHidden();
+      }
+      await expect(card, `“${label}” still shows after its settings were used`).toBeVisible();
+      expect(errors, `no script errors with “${label}”`).toEqual([]);
     }
+  }
+});
+
+test("NFC tags, drying and copies built in the editor do their work", async ({ page, request }) => {
+  const vendor = await api<{ id: number }>(request, "POST", "/vendor", { name: unique("WF tag vendor") });
+  const filament = await api<{ id: number }>(request, "POST", "/filament", {
+    name: unique("WF tag PLA"),
+    vendor_id: vendor.id,
+    material: "PLA",
+    density: 1.24,
+    diameter: 1.75,
+    weight: 1000,
+  });
+  const spool = await api<{ id: number }>(request, "POST", "/spool", { filament_id: filament.id });
+  const uid = randomBytes(7).toString("hex").toUpperCase();
+  let workflowId: number | null = null;
+  try {
+    await openApp(page);
+    await page.goto("/workflows/edit");
+    await page.getByRole("button", { name: "Add trigger" }).click();
+    await page
+      .getByRole("dialog", { name: "Choose a trigger" })
+      .getByRole("button", { name: /^Run by hand/ })
+      .click();
+    await page.locator("article.trigger").getByLabel("Runs on").selectOption("spool");
+
+    const add = page.locator(".steps:not(article .steps) > button.add").filter({ hasText: "Add step" }).first();
+    const steps = page.locator(".steps:not(article .steps) > article");
+    const pick = async (name: RegExp) => {
+      await add.click();
+      await page.getByRole("dialog", { name: "Choose a step" }).getByRole("button", { name }).first().click();
+      return steps.last();
+    };
+    const tag = await pick(/^Spool NFC tag/);
+    await tag.getByLabel("Tag UID").fill(uid);
+    await pick(/^Record drying/);
+    const copy = await pick(/^Duplicate spool/);
+    await copy.getByLabel("How many").fill("2");
+
+    await page.getByLabel("Name *").fill(unique("NFC and copies"));
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page).toHaveURL(/workflows\/edit\?id=\d+/);
+    workflowId = Number(new URL(page.url()).searchParams.get("id"));
+    await page.getByRole("switch", { name: "On", exact: true }).click();
+    await expect(page.getByRole("switch", { name: "On", exact: true })).toHaveAttribute("aria-checked", "true");
+
+    const runs = await api<{ status: string }[]>(request, "POST", `/workflow/${workflowId}/run`, {
+      entity_type: "spool",
+      entity_ids: [spool.id],
+    });
+    expect(runs.map((r) => r.status)).toEqual(["success"]);
+    const after = await api<{ tags?: { uid: string }[] }>(request, "GET", `/spool/${spool.id}`);
+    expect((after.tags ?? []).map((t) => t.uid)).toEqual([uid]);
+    const spools = await api<{ id: number }[]>(request, "GET", `/spool?filament.id=${filament.id}`);
+    expect(spools).toHaveLength(3);
+  } finally {
+    if (workflowId !== null) await api(request, "DELETE", `/workflow/${workflowId}`);
+    const spools = await api<{ id: number }[]>(request, "GET", `/spool?filament.id=${filament.id}`);
+    for (const s of spools) await api(request, "DELETE", `/spool/${s.id}`);
+    await api(request, "DELETE", `/filament/${filament.id}`);
+    await api(request, "DELETE", `/vendor/${vendor.id}`);
   }
 });
 

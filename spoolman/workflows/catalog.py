@@ -883,6 +883,66 @@ def _set_field_action(entity: str, label: T, description: T, presets: tuple = ()
     )
 
 
+def _tag_action(entity: str, label: T, description: T) -> Block:
+    whose = _t("the spool", "der Spule") if entity == "spool" else _t("the filament", "des Filaments")
+    return Block(
+        f"{entity}.tag",
+        "nfc",
+        label,
+        description,
+        "nfc",
+        config=(
+            ConfigField(
+                "mode",
+                "select",
+                _t("Action", "Aktion"),
+                default="add",
+                options=(
+                    ("add", _t("Link a tag", "Tag verknüpfen")),
+                    ("remove", _t("Unlink a tag", "Tag lösen")),
+                    ("remove_all", _t("Unlink all tags", "Alle Tags lösen")),
+                ),
+            ),
+            ConfigField(
+                "uid",
+                "template",
+                _t("Tag UID", "Tag-UID"),
+                show_if={"mode": ["add", "remove"]},
+                help=_t(
+                    "E.g. 04A2B3C4D5E6F7, or {{event.uid}} for the tag of an NFC trigger.",
+                    "Z. B. 04A2B3C4D5E6F7, oder {{event.uid}} für den Tag eines NFC-Auslösers.",
+                ),
+            ),
+            ConfigField(
+                "on_conflict",
+                "select",
+                _t("If the tag belongs to something else", "Wenn der Tag schon zu etwas anderem gehört"),
+                default="fail",
+                options=(
+                    ("fail", _t("Fail the step", "Schritt fehlschlagen lassen")),
+                    ("move", _t(f"Move it to {whose['en']}", f"Zu {whose['de']} verschieben")),
+                    ("skip", _t("Leave it where it is", "Dort lassen")),
+                ),
+                show_if={"mode": ["add"]},
+            ),
+        ),
+        outputs=(
+            ("changed", BOOLEAN, _t("Changed", "Geändert")),
+            ("tags", LIST, _t("Tags afterwards", "Tags danach")),
+        ),
+    )
+
+
+_SWITCH_HELP = _t(
+    "The following steps then work on the new record instead of the one the run started with.",
+    "Die folgenden Schritte arbeiten dann mit dem neuen Datensatz statt mit dem, mit dem der Lauf begann.",
+)
+
+
+def _delete_action(entity: str, label: T, description: T) -> Block:
+    return Block(f"{entity}.delete", entity, label, description, "trash")
+
+
 ACTIONS: Final[dict[str, Block]] = {
     b.type: b
     for b in (
@@ -1046,6 +1106,92 @@ ACTIONS: Final[dict[str, Block]] = {
             ),
             outputs=(("spools", LIST, _t("Spools", "Spulen")), ("count", INTEGER, _t("Count", "Anzahl"))),
         ),
+        Block(
+            "spool.dry",
+            "spool",
+            _t("Record drying", "Trocknung erfassen"),
+            _t(
+                "Note that the spool was dried now, as the drying function of the app does.",
+                "Festhalten, dass die Spule jetzt getrocknet wurde, wie die Trocknen-Funktion der App.",
+            ),
+            "flame",
+        ),
+        Block(
+            "spool.create",
+            "spool",
+            _t("Create spool", "Spule anlegen"),
+            _t(
+                "Add a new spool of a filament, e.g. for an unknown NFC tag.",
+                "Eine neue Spule eines Filaments anlegen, z. B. für einen unbekannten NFC-Tag.",
+            ),
+            "plus-circle",
+            config=(
+                ConfigField(
+                    "filament_id",
+                    "expression",
+                    _t("Filament ID", "Filament-ID"),
+                    required=True,
+                    default="filament.id",
+                    help=_t(
+                        "filament.id is the filament of the run's spool.", "filament.id ist das Filament der Spule."
+                    ),
+                ),
+                ConfigField(
+                    "remaining_weight",
+                    "expression",
+                    _t("Remaining weight (g)", "Restgewicht (g)"),
+                    help=_t("Empty: a full spool.", "Leer: eine volle Spule."),
+                ),
+                ConfigField("location", "template", _t("Location", "Lagerort")),
+                ConfigField("lot_nr", "template", _t("Lot number", "Chargennummer"), advanced=True),
+                ConfigField("comment", "template_multiline", _t("Note", "Notiz"), advanced=True),
+                ConfigField(
+                    "switch",
+                    "boolean",
+                    _t("Continue with the new spool", "Mit der neuen Spule weitermachen"),
+                    default=True,
+                    help=_SWITCH_HELP,
+                ),
+            ),
+            outputs=(("id", INTEGER, _t("ID of the new spool", "ID der neuen Spule")),),
+        ),
+        Block(
+            "spool.duplicate",
+            "spool",
+            _t("Duplicate spool", "Spule duplizieren"),
+            _t(
+                "Add full copies of the spool: same filament, location, price and own fields, no tags.",
+                "Volle Kopien der Spule anlegen: gleiches Filament, Lagerort, Preis und eigene Felder, ohne Tags.",
+            ),
+            "copy",
+            config=(
+                ConfigField("count", "integer", _t("How many", "Wie viele"), default=1),
+                ConfigField(
+                    "switch",
+                    "boolean",
+                    _t("Continue with the (last) copy", "Mit der (letzten) Kopie weitermachen"),
+                    default=False,
+                    help=_SWITCH_HELP,
+                ),
+            ),
+            outputs=(
+                ("id", INTEGER, _t("ID of the (last) copy", "ID der (letzten) Kopie")),
+                ("ids", LIST, _t("IDs of the copies", "IDs der Kopien")),
+            ),
+        ),
+        _delete_action(
+            "spool",
+            _t("Delete spool", "Spule löschen"),
+            _t(
+                "Delete the spool for good, with its history. Archiving keeps it; prefer that.",
+                "Die Spule endgültig löschen, samt Verlauf. Archivieren behält sie; besser das.",
+            ),
+        ),
+        _tag_action(
+            "spool",
+            _t("Spool NFC tag", "NFC-Tag der Spule"),
+            _t("Link a tag to the spool, or unlink one or all.", "Einen Tag mit der Spule verknüpfen oder Tags lösen."),
+        ),
         # Filaments and vendors.
         _set_field_action(
             "filament",
@@ -1055,10 +1201,93 @@ ACTIONS: Final[dict[str, Block]] = {
                 "Ändert das Filament und damit alle seine Spulen.",
             ),
         ),
+        Block(
+            "filament.create",
+            "filament",
+            _t("Create filament", "Filament anlegen"),
+            _t("Add a new filament.", "Ein neues Filament anlegen."),
+            "plus-circle",
+            config=(
+                ConfigField("name", "template", _t("Name", "Name"), required=True),
+                ConfigField(
+                    "vendor_id",
+                    "expression",
+                    _t("Vendor ID", "Hersteller-ID"),
+                    help=_t("E.g. vendor.id. Empty: no vendor.", "Z. B. vendor.id. Leer: kein Hersteller."),
+                ),
+                ConfigField("material", "template", _t("Material", "Material")),
+                ConfigField(
+                    "density", "expression", _t("Density (g/cm³)", "Dichte (g/cm³)"), required=True, default="1.24"
+                ),
+                ConfigField(
+                    "diameter", "expression", _t("Diameter (mm)", "Durchmesser (mm)"), required=True, default="1.75"
+                ),
+                ConfigField("weight", "expression", _t("Net weight (g)", "Nettogewicht (g)")),
+                ConfigField(
+                    "spool_weight", "expression", _t("Empty spool weight (g)", "Leergewicht (g)"), advanced=True
+                ),
+                ConfigField("color_hex", "template", _t("Color (hex)", "Farbe (Hex)"), advanced=True),
+                ConfigField("price", "expression", _t("Price", "Preis"), advanced=True),
+                ConfigField("article_number", "template", _t("Article number", "Artikelnummer"), advanced=True),
+                ConfigField("comment", "template_multiline", _t("Note", "Notiz"), advanced=True),
+                ConfigField(
+                    "switch",
+                    "boolean",
+                    _t("Continue with the new filament", "Mit dem neuen Filament weitermachen"),
+                    default=False,
+                    help=_SWITCH_HELP,
+                ),
+            ),
+            outputs=(("id", INTEGER, _t("ID of the new filament", "ID des neuen Filaments")),),
+        ),
+        _delete_action(
+            "filament",
+            _t("Delete filament", "Filament löschen"),
+            _t(
+                "Delete the filament for good. Fails while it still has spools.",
+                "Das Filament endgültig löschen. Schlägt fehl, solange es noch Spulen hat.",
+            ),
+        ),
+        _tag_action(
+            "filament",
+            _t("Filament NFC tag", "NFC-Tag des Filaments"),
+            _t(
+                "Link a tag to the filament, or unlink one or all.",
+                "Einen Tag mit dem Filament verknüpfen oder Tags lösen.",
+            ),
+        ),
         _set_field_action(
             "vendor",
             _t("Set vendor field", "Herstellerfeld setzen"),
             _t("Changes the vendor of all its filaments.", "Ändert den Hersteller aller seiner Filamente."),
+        ),
+        Block(
+            "vendor.create",
+            "vendor",
+            _t("Create vendor", "Hersteller anlegen"),
+            _t("Add a new vendor.", "Einen neuen Hersteller anlegen."),
+            "plus-circle",
+            config=(
+                ConfigField("name", "template", _t("Name", "Name"), required=True),
+                ConfigField("empty_spool_weight", "expression", _t("Empty spool weight (g)", "Leergewicht (g)")),
+                ConfigField("comment", "template_multiline", _t("Note", "Notiz"), advanced=True),
+                ConfigField(
+                    "switch",
+                    "boolean",
+                    _t("Continue with the new vendor", "Mit dem neuen Hersteller weitermachen"),
+                    default=False,
+                    help=_SWITCH_HELP,
+                ),
+            ),
+            outputs=(("id", INTEGER, _t("ID of the new vendor", "ID des neuen Herstellers")),),
+        ),
+        _delete_action(
+            "vendor",
+            _t("Delete vendor", "Hersteller löschen"),
+            _t(
+                "Delete the vendor for good. Its filaments stay, without a vendor.",
+                "Den Hersteller endgültig löschen. Seine Filamente bleiben, ohne Hersteller.",
+            ),
         ),
         # Notifications.
         Block(
@@ -1374,6 +1603,16 @@ WRITING_ACTIONS: Final = frozenset(
         "spool.archive",
         "filament.set_field",
         "vendor.set_field",
+        "spool.dry",
+        "spool.create",
+        "spool.duplicate",
+        "spool.delete",
+        "spool.tag",
+        "filament.create",
+        "filament.delete",
+        "filament.tag",
+        "vendor.create",
+        "vendor.delete",
     },
 )
 
@@ -1413,7 +1652,7 @@ ENTITY_FIELDS: Final[dict[str, tuple[EntityField, ...]]] = {
     "spool": (
         EntityField("id", INTEGER, _t("ID", "ID"), nullable=False),
         EntityField("label", TEXT, _t("Name", "Spulenname"), computed=True),
-        EntityField("filament_id", INTEGER, _t("Filament ID", "Filament-ID"), nullable=False),
+        EntityField("filament_id", INTEGER, _t("Filament ID", "Filament-ID"), writable=True, nullable=False),
         EntityField(
             "remaining_weight", NUMBER, _t("Remaining weight", "Restgewicht"), writable=True, unit="g", computed=True
         ),

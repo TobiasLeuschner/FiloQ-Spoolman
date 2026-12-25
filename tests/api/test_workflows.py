@@ -970,3 +970,182 @@ async def test_disabled_workflow_does_nothing(api: httpx.AsyncClient) -> None:
     await api.post(f"/spool/{spool['id']}/tag", json={"uid": "04A1B2C3D4E5F6"})
     await _process()
     assert await _runs(api, workflow["id"]) == []
+
+
+# Actions for tags, drying, creating and deleting.
+
+
+async def _run_manual(api: httpx.AsyncClient, actions: list, spool_id: int, entity: str = "spool") -> dict:
+    workflow = await _workflow(api, [_trigger("manual", entity=entity)], actions)
+    response = await api.post(f"/workflow/{workflow['id']}/run", json={"entity_type": entity, "entity_ids": [spool_id]})
+    assert response.status_code == 200, response.text
+    run = response.json()[0]
+    detail = (await api.get(f"/workflow/executions/{run['id']}")).json() if run.get("id") else run
+    return {**run, "log": detail.get("log", [])}
+
+
+def _step(sid: str, kind: str, **config: Any) -> dict[str, Any]:  # noqa: ANN401
+    return {"id": sid, "type": kind, "config": config}
+
+
+async def test_link_move_and_unlink_spool_tags(api: httpx.AsyncClient) -> None:
+    one = await make_spool(api)
+    two = await make_spool(api)
+    run = await _run_manual(api, [_step("a1", "spool.tag", mode="add", uid="04:aa:bb:cc:dd:ee:01")], one["id"])
+    assert run["status"] == "success", run
+    assert (await api.get(f"/spool/{one['id']}")).json()["tags"][0]["uid"] == "04AABBCCDDEE01"
+
+    # Taken by spool one: fails, is skipped, or is moved, as configured.
+    run = await _run_manual(api, [_step("a1", "spool.tag", mode="add", uid="04AABBCCDDEE01")], two["id"])
+    assert run["status"] == "failed", run
+    run = await _run_manual(
+        api, [_step("a1", "spool.tag", mode="add", uid="04AABBCCDDEE01", on_conflict="skip")], two["id"]
+    )
+    assert run["status"] == "success", run
+    assert (await api.get(f"/spool/{two['id']}")).json().get("tags") in (None, [])
+    run = await _run_manual(
+        api, [_step("a1", "spool.tag", mode="add", uid="04AABBCCDDEE01", on_conflict="move")], two["id"]
+    )
+    assert run["status"] == "success", run
+    assert [t["uid"] for t in (await api.get(f"/spool/{two['id']}")).json()["tags"]] == ["04AABBCCDDEE01"]
+    assert (await api.get(f"/spool/{one['id']}")).json().get("tags") in (None, [])
+
+    await api.post(f"/spool/{two['id']}/tag", json={"uid": "04AABBCCDDEE02"})
+    run = await _run_manual(api, [_step("a1", "spool.tag", mode="remove", uid="04AABBCCDDEE02")], two["id"])
+    assert run["status"] == "success", run
+    assert [t["uid"] for t in (await api.get(f"/spool/{two['id']}")).json()["tags"]] == ["04AABBCCDDEE01"]
+    run = await _run_manual(api, [_step("a1", "spool.tag", mode="remove_all")], two["id"])
+    assert run["status"] == "success", run
+    assert (await api.get(f"/spool/{two['id']}")).json().get("tags") in (None, [])
+
+
+async def test_filament_tag_and_change_of_filament(api: httpx.AsyncClient) -> None:
+    spool = await make_spool(api)
+    other = await make_spool(api)
+    run = await _run_manual(
+        api,
+        [
+            _step("a1", "filament.tag", mode="add", uid="04AABBCCDDEE10"),
+            {
+                "id": "a2",
+                "type": "spool.set_field",
+                "config": {
+                    "field": "filament_id",
+                    "value": {"mode": "fixed", "value": other["filament"]["id"]},
+                    "overwrite": "always",
+                },
+            },
+        ],
+        spool["id"],
+    )
+    assert run["status"] == "success", run
+    filament = (await api.get(f"/filament/{spool['filament']['id']}")).json()
+    assert [t["uid"] for t in filament["tags"]] == ["04AABBCCDDEE10"]
+    assert (await api.get(f"/spool/{spool['id']}")).json()["filament"]["id"] == other["filament"]["id"]
+
+
+async def test_dry_records_the_drying(api: httpx.AsyncClient) -> None:
+    spool = await make_spool(api)
+    run = await _run_manual(api, [_step("a1", "spool.dry")], spool["id"])
+    assert run["status"] == "success", run
+    history = (await api.get(f"/spool/{spool['id']}/history")).json()
+    items = history["items"] if isinstance(history, dict) else history
+    assert any(e["event_type"] == "dried" for e in items), items
+
+
+async def test_create_duplicate_and_delete(api: httpx.AsyncClient) -> None:
+    spool = await make_spool(api, location="Shelf", price=20)
+    run = await _run_manual(
+        api,
+        [
+            _step("a1", "spool.duplicate", count=2),
+            _step("a2", "spool.create", filament_id="filament.id", location="Box {{spool.id}}", switch=True),
+            _step("a3", "spool.set_location", location="New {{spool.id}}", overwrite="always"),
+            _step("a4", "vendor.create", name="Made by a workflow", switch=False),
+            _step(
+                "a5",
+                "filament.create",
+                name="WF PLA",
+                vendor_id="steps.a4.id",
+                material="PLA",
+                density="1.24",
+                diameter="1.75",
+                switch=True,
+            ),
+            _step("a6", "filament.delete"),
+        ],
+        spool["id"],
+    )
+    assert run["status"] == "success", run
+    spools = (await api.get("/spool", params={"filament.id": spool["filament"]["id"]})).json()
+    copies = [s for s in spools if s["id"] != spool["id"]]
+    assert len(copies) == 3
+    assert sum(1 for s in copies if s.get("location") == "Shelf" and s.get("price") == 20) == 2
+    created = max(copies, key=lambda s: s["id"])
+    assert created["location"] == f"New {created['id']}"
+    vendors = (await api.get("/vendor", params={"name": "Made by a workflow"})).json()
+    assert len(vendors) == 1
+    assert (await api.get("/filament", params={"name": "WF PLA"})).json() == []
+
+    run = await _run_manual(api, [_step("a1", "spool.delete")], created["id"])
+    assert run["status"] == "success", run
+    assert (await api.get(f"/spool/{created['id']}")).status_code == 404
+    # A filament with spools is not deleted.
+    run = await _run_manual(api, [_step("a1", "filament.delete")], spool["id"])
+    assert run["status"] == "failed", run
+    assert (await api.get(f"/filament/{spool['filament']['id']}")).status_code == 200
+    run = await _run_manual(api, [_step("a1", "vendor.delete")], vendors[0]["id"], entity="vendor")
+    assert run["status"] == "success", run
+
+
+async def test_simulation_of_the_new_actions_changes_nothing(api: httpx.AsyncClient) -> None:
+    spool = await make_spool(api)
+    definition = {
+        "triggers": [_trigger("manual", entity="spool")],
+        "actions": [
+            _step("a1", "spool.tag", mode="add", uid="04AABBCCDDEE20"),
+            _step("a2", "spool.dry"),
+            _step("a3", "spool.duplicate", count=1, switch=True),
+            _step("a4", "spool.tag", mode="add", uid="04AABBCCDDEE21"),
+            _step("a5", "spool.create", filament_id="filament.id", switch=True),
+            _step("a6", "spool.delete"),
+            _step("a7", "vendor.create", name="Simulated"),
+            _step("a8", "filament.create", name="Simulated", vendor_id="steps.a7.id", density=1.24, diameter=1.75),
+        ],
+    }
+    result = (
+        await api.post("/workflow/simulate", json={"definition": definition, "inputs": {"spool_id": spool["id"]}})
+    ).json()
+    assert result["status"] == "success", result
+    assert len(result["changes"]) >= 6
+    assert (await api.get(f"/spool/{spool['id']}")).json().get("tags") in (None, [])
+    assert len((await api.get("/spool", params={"filament.id": spool["filament"]["id"]})).json()) == 1
+    assert (await api.get("/vendor", params={"name": "Simulated"})).json() == []
+
+
+async def test_new_actions_are_checked(api: httpx.AsyncClient) -> None:
+    definition = {
+        "triggers": [_trigger("manual", entity="spool")],
+        "actions": [
+            _step("a1", "spool.tag", mode="add", uid=""),
+            _step("a2", "filament.create", name="", density="1.24", diameter="1.75"),
+            _step("a3", "spool.create", filament_id="nonsense +"),
+        ],
+    }
+    issues = (await api.post("/workflow/validate", json={"definition": definition})).json()["issues"]
+    where = {i["path"] for i in issues}
+    assert "actions[0].config.uid" in where, issues
+    assert "actions[1].config.name" in where, issues
+    assert "actions[2].config.filament_id" in where, issues
+
+
+async def test_dry_sets_the_apps_drying_field(api: httpx.AsyncClient) -> None:
+    response = await api.post("/field/spool/filoq_last_dried", json={"name": "Last dried", "field_type": "datetime"})
+    assert response.status_code == 200, response.text
+    spool = await make_spool(api)
+    run = await _run_manual(api, [_step("a1", "spool.dry")], spool["id"])
+    assert run["status"] == "success", run
+    dried = _extra((await api.get(f"/spool/{spool['id']}")).json(), "filoq_last_dried")
+    assert abs(datetime.fromisoformat(dried.replace("Z", "+00:00")) - datetime.now(tz=timezone.utc)) < timedelta(
+        minutes=1
+    )

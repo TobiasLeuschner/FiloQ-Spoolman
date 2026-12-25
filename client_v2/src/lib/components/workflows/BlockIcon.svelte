@@ -8,6 +8,7 @@
 	import Bell from '@lucide/svelte/icons/bell';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import Clock from '@lucide/svelte/icons/clock';
+	import Copy from '@lucide/svelte/icons/copy';
 	import Flame from '@lucide/svelte/icons/flame';
 	import Gauge from '@lucide/svelte/icons/gauge';
 	import Globe from '@lucide/svelte/icons/globe';
@@ -50,6 +51,7 @@
 		bell: Bell,
 		'calendar-clock': CalendarClock,
 		clock: Clock,
+		copy: Copy,
 		flame: Flame,
 		gauge: Gauge,
 		globe: Globe,

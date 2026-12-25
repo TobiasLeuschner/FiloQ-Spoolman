@@ -85,6 +85,10 @@ A single step can have its own condition too: then only that step is skipped.
 | --- | --- |
 | Set field (spool, filament, vendor) | Set, copy, calculate or clear any writable field, also your own fields. Values: now, today, the time of the event, a fixed value, another field, an expression; dates plus or minus a time ("+ 6 months"). |
 | Set location, change note, book weight, archive | As in the spool form. Notes can be appended, prepended, replaced, or added to the spool's history. Weight: consumption, a weighing (gross), or a remaining weight. |
+| NFC tag (spool, filament) | Link a tag, unlink one, or unlink all. The UID can come from the event: `{{event.uid}}`. If the tag already belongs to another spool or filament, the step fails, moves the tag, or leaves it there. |
+| Record drying | Sets *Last dried* to now when the app's drying field exists, and adds a drying to the spool's history otherwise. |
+| Create (spool, filament, vendor), duplicate spool | Add a record from fixed values or values of the run: a new spool of `filament.id`, a filament of a vendor. *Duplicate spool* adds full copies without the tags (up to 50). Their IDs are in the step's results; *Continue with it* makes later steps work on the new record. A spool's filament can be changed with *Set field* → *Filament*. |
+| Delete (spool, filament, vendor) | Deletes the record for good; there is no undo. A filament with spools cannot be deleted. Later steps no longer find it. |
 | Load spool, find spools | Work on another spool (by ID or NFC tag), or find all spools matching a condition. |
 | Notification | Appears in the notification center, the web client and the app, and goes to the channels you choose. |
 | HTTP request | Calls another system. See [HTTP requests](#http-requests). |
