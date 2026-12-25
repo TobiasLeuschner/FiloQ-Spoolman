@@ -116,6 +116,9 @@ async def create(
     if not covers(principal.level, level):
         return _message(FORBIDDEN, f"You cannot issue a key at the '{level}' level, which is above your own.")
 
+    if body.edit_workflows and not principal.is_admin:
+        return _message(FORBIDDEN, "Only administrators can allow a key to edit workflows.")
+
     if await auth_api_key_db.count_for_user(db, principal.user_id) >= MAX_KEYS_PER_USER:
         return _message(
             BAD_REQUEST,
@@ -129,6 +132,7 @@ async def create(
         name=body.name,
         level=level,
         expires_days=body.expires_days,
+        edit_workflows=body.edit_workflows,
     )
 
     await record(
@@ -136,7 +140,12 @@ async def create(
         AuditEvent.APIKEY_CREATED,
         principal=principal,
         target=key.name,
-        detail={"prefix": key.prefix, "level": str(level), "expires_days": body.expires_days},
+        detail={
+            "prefix": key.prefix,
+            "level": str(level),
+            "expires_days": body.expires_days,
+            "edit_workflows": body.edit_workflows,
+        },
     )
 
     created = models.AuthApiKeyCreated(
@@ -150,9 +159,10 @@ async def create(
     "/{key_id}",
     name="Change an API key",
     description=(
-        "Change the permission level of one of your keys. The key itself stays the same, so "
-        "nothing has to be reconfigured where it is used; the new level applies from the next "
-        "request made with it. As when creating a key, the level may not exceed your own."
+        "Change the permission level of one of your keys, or whether it may edit workflows. The "
+        "key itself stays the same, so nothing has to be reconfigured where it is used; the change "
+        "applies from the next request made with it. As when creating a key, the level may not "
+        "exceed your own, and only administrators can allow a key to edit workflows."
     ),
     response_model=models.AuthApiKeyInfo,
     responses={400: {"model": models.Message}, 403: {"model": models.Message}, 404: {"model": models.Message}},
@@ -173,23 +183,36 @@ async def update(
         # 404 rather than 403, as for revoke.
         return _message(NOT_FOUND, f"No API key with ID {key_id} found.")
 
-    try:
-        level = parse_level(body.level)
-    except ValueError as exc:
-        return _message(BAD_REQUEST, str(exc))
+    level = None
+    if body.level is not None:
+        try:
+            level = parse_level(body.level)
+        except ValueError as exc:
+            return _message(BAD_REQUEST, str(exc))
+        if not covers(principal.level, level):
+            return _message(FORBIDDEN, f"You cannot set a key to the '{level}' level, which is above your own.")
+    if body.edit_workflows and not principal.is_admin:
+        return _message(FORBIDDEN, "Only administrators can allow a key to edit workflows.")
 
-    if not covers(principal.level, level):
-        return _message(FORBIDDEN, f"You cannot set a key to the '{level}' level, which is above your own.")
-
-    previous = key.level
-    if previous != str(level):
-        await auth_api_key_db.set_level(db=db, key=key, level=level)
+    detail: dict[str, object] = {}
+    if level is not None and key.level != str(level):
+        detail["from"] = key.level
+        detail["to"] = str(level)
+    if body.edit_workflows is not None and bool(key.edit_workflows) != body.edit_workflows:
+        detail["edit_workflows"] = body.edit_workflows
+    if detail:
+        await auth_api_key_db.update(
+            db=db,
+            key=key,
+            level=level if "to" in detail else None,
+            edit_workflows=body.edit_workflows if "edit_workflows" in detail else None,
+        )
         await record(
             request,
             AuditEvent.APIKEY_UPDATED,
             principal=principal,
             target=key.name,
-            detail={"prefix": key.prefix, "from": previous, "to": str(level)},
+            detail={"prefix": key.prefix, **detail},
         )
 
     user = await auth_user_db.get_by_id(db, key.user_id)

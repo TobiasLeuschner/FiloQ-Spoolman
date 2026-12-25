@@ -91,6 +91,8 @@ export interface ApiKeyInfo {
 	last_used: string | null;
 	revoked: boolean;
 	expired: boolean;
+	/** Whether the key may create and change workflows (while its owner is an administrator). */
+	edit_workflows?: boolean;
 }
 
 export interface ApiKeyCreated {
@@ -103,17 +105,26 @@ export function listApiKeys(signal?: AbortSignal): Promise<ApiKeyInfo[]> {
 	return getJson<ApiKeyInfo[]>('/auth/apikey', {}, signal);
 }
 
-export function createApiKey(name: string, level: Level, expiresDays: number | null): Promise<ApiKeyCreated> {
+export function createApiKey(
+	name: string,
+	level: Level,
+	expiresDays: number | null,
+	editWorkflows = false
+): Promise<ApiKeyCreated> {
 	return postJson<ApiKeyCreated>('/auth/apikey', {
 		name,
 		level,
-		expires_days: expiresDays
+		expires_days: expiresDays,
+		edit_workflows: editWorkflows
 	});
 }
 
-/** Change a key's level. The secret stays the same; the level applies from the key's next request. */
-export function updateApiKeyLevel(id: number, level: Level): Promise<ApiKeyInfo> {
-	return patchJson<ApiKeyInfo>(`/auth/apikey/${id}`, { level });
+/** Change a key's level or workflow right. The secret stays the same; the change applies from the key's next request. */
+export function updateApiKey(
+	id: number,
+	change: { level?: Level; edit_workflows?: boolean }
+): Promise<ApiKeyInfo> {
+	return patchJson<ApiKeyInfo>(`/auth/apikey/${id}`, change);
 }
 
 export function revokeApiKey(id: number): Promise<ApiKeyInfo> {

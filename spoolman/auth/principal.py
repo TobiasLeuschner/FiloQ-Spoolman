@@ -36,11 +36,19 @@ class Principal:
     # The key's name, so changes made with it can be attributed to "Voron in the garage"
     # rather than to the person who created the key. Display only, never used for a decision.
     api_key_name: str | None = None
+    # An API key of an administrator that was allowed to edit workflows. It gets exactly
+    # that administrator right and no other; see require_workflow_admin.
+    edits_workflows: bool = False
     # Multi-tenancy seam (see AUTHENTICATION_PLAN.md). Always None today. It exists now
     # so that every auth database function already threads a tenant through its
     # signature, and adding tenancy later becomes a filter inside those functions
     # rather than a change to forty routers.
     tenant_id: int | None = None
+
+    @property
+    def can_edit_workflows(self) -> bool:
+        """Whether this principal may create and change workflows."""
+        return self.is_admin or self.edits_workflows
 
     def covers(self, required: Level) -> bool:
         """Check whether this principal satisfies a level requirement.

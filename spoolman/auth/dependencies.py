@@ -166,6 +166,11 @@ def _principal_for_api_key(key: models.AuthApiKey, user: models.AuthUser) -> Pri
     be used to entrench itself by creating another account or another key, and it keeps
     the blast radius of the credential that lives in a printer's config file to the data
     it was issued for.
+
+    The one exception is opt-in and narrow: a key its administrator owner allowed to edit
+    workflows passes :func:`require_workflow_admin`, so the FiloQ app can edit workflows
+    with the key it signs in with. Users, keys, credentials, webhooks, backups and the audit
+    log still need a session.
     """
     return Principal(
         kind=PrincipalKind.APIKEY,
@@ -176,6 +181,7 @@ def _principal_for_api_key(key: models.AuthApiKey, user: models.AuthUser) -> Pri
         is_owner=False,
         api_key_id=key.id,
         api_key_name=key.name,
+        edits_workflows=bool(key.edit_workflows) and user.is_admin,
     )
 
 
@@ -357,6 +363,31 @@ def require_admin() -> Callable[[Request], Awaitable[Principal]]:
         if not env.is_auth_enabled():
             return principal
         if not principal.is_admin:
+            raise PermissionDeniedError("This operation requires administrator rights.")
+        return principal
+
+    setattr(gate, AUTH_LEVEL_ATTR, Level.MANAGE)
+    return gate
+
+
+def require_workflow_admin() -> Callable[[Request], Awaitable[Principal]]:
+    """Build a dependency for creating and changing workflows.
+
+    Like :func:`require_admin`, but an API key passes too if its administrator owner
+    allowed it to edit workflows (and it still has the manage level). Workflow
+    credentials and webhooks stay behind :func:`require_admin`.
+
+    Returns:
+        Callable: A FastAPI dependency yielding the principal.
+
+    """
+    inner = require_level(Level.MANAGE, allow_anonymous=False)
+
+    async def gate(request: Request) -> Principal:
+        principal = await inner(request)
+        if not env.is_auth_enabled():
+            return principal
+        if not principal.can_edit_workflows:
             raise PermissionDeniedError("This operation requires administrator rights.")
         return principal
 
