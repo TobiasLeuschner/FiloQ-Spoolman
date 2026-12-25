@@ -46,6 +46,7 @@ _PAIRS: Final[tuple[tuple[str, str], ...]] = (
     ("At most {n} triggers.", "Höchstens {n} Auslöser."),
     ("Unknown trigger {type}.", "Unbekannter Auslöser {type}."),
     ("{label} is required.", "{label} fehlt."),
+    ("Unknown tag action.", "Unbekannte Tag-Aktion."),
     ("Choose below or above.", "Bitte „unter“ oder „über“ wählen."),
     ("This webhook does not exist (any more).", "Diesen Webhook gibt es nicht (mehr)."),
     ("Unknown repetition.", "Unbekannte Wiederholung."),

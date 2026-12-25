@@ -230,6 +230,47 @@ class Store:
         """Archive or restore. Returns whether it changed."""
         raise NotImplementedError
 
+    async def tags(self, entity: str, entity_id: int) -> list[str]:
+        """Return the tags linked to a spool or filament, sorted."""
+        model = models.Spool if entity == "spool" else models.Filament
+        row = await self.db.get(model, entity_id, populate_existing=True)
+        if row is None:
+            raise StepError(f"The {entity} #{entity_id} does not exist.")
+        return sorted(t.uid for t in row.tags)
+
+    async def tag_holder(self, uid: str) -> tuple[str, int] | None:
+        """Return what a tag is linked to: ("spool" or "filament", id), or None."""
+        from spoolman.database import tag as db_tag  # noqa: PLC0415
+
+        target = await db_tag.find_by_uid(self.db, uid)
+        if target is None:
+            return None
+        return ("spool" if isinstance(target, models.Spool) else "filament"), target.id
+
+    async def link_tag(self, entity: str, entity_id: int, uid: str) -> None:
+        """Link a tag, which belongs to nothing else."""
+        raise NotImplementedError
+
+    async def unlink_tag(self, entity: str, entity_id: int, uid: str) -> None:
+        """Unlink a tag the record holds."""
+        raise NotImplementedError
+
+    async def dry(self, spool_id: int) -> None:
+        """Record that a spool was dried now."""
+        raise NotImplementedError
+
+    async def create(self, entity: str, data: dict[str, Any]) -> int:
+        """Add a spool, filament or vendor. Returns its id."""
+        raise NotImplementedError
+
+    async def duplicate_spool(self, spool_id: int) -> int:
+        """Add a full copy of a spool, without its tags. Returns its id."""
+        raise NotImplementedError
+
+    async def delete(self, entity: str, entity_id: int) -> None:
+        """Delete a spool, filament or vendor."""
+        raise NotImplementedError
+
     async def tag_spool(self, uid: str) -> int | None:
         """Return the spool a tag belongs to."""
         from spoolman.database import tag as db_tag  # noqa: PLC0415
@@ -396,6 +437,110 @@ class RealStore(Store):
         )
         return True
 
+    async def link_tag(self, entity: str, entity_id: int, uid: str) -> None:
+        """See Store.link_tag."""
+        from spoolman.database import tag as db_tag  # noqa: PLC0415
+
+        await self._fresh(entity, entity_id)
+        with self.scope():
+            try:
+                if entity == "spool":
+                    await db_tag.link_spool(db=self.db, spool_id=entity_id, uid=uid)
+                else:
+                    await db_tag.link_filament(db=self.db, filament_id=entity_id, uid=uid)
+            except Exception as exc:
+                await self.db.rollback()
+                raise StepError(str(exc) or type(exc).__name__) from exc
+        self.changes.append({"entity": entity, "id": entity_id, "field": "tags", "new": uid})
+
+    async def unlink_tag(self, entity: str, entity_id: int, uid: str) -> None:
+        """See Store.unlink_tag."""
+        from spoolman.database import tag as db_tag  # noqa: PLC0415
+
+        with self.scope():
+            try:
+                if entity == "spool":
+                    await db_tag.unlink_spool(db=self.db, spool_id=entity_id, uid=uid)
+                else:
+                    await db_tag.unlink_filament(db=self.db, filament_id=entity_id, uid=uid)
+            except Exception as exc:
+                await self.db.rollback()
+                raise StepError(str(exc) or type(exc).__name__) from exc
+        self.changes.append({"entity": entity, "id": entity_id, "field": "tags", "old": uid})
+
+    async def dry(self, spool_id: int) -> None:
+        """See Store.dry: the app's drying field if this server has it, else an entry in the history."""
+        from spoolman.database import spool_event  # noqa: PLC0415
+
+        spool = await self._fresh("spool", spool_id)
+        now = datetime.now(tz=timezone.utc).replace(microsecond=0)
+        if spool_event.DRYING_FIELD in self.extra_defs.get("spool", {}):
+            await self.set_field("spool", spool_id, f"extra.{spool_event.DRYING_FIELD}", now, "always")
+            return
+        with self.scope():
+            await spool_event.record(self.db, spool, spool_event.DRIED, spool_event.DRYING)
+            await self.db.commit()
+        self.changes.append({"entity": "spool", "id": spool_id, "field": "dried", "new": now})
+
+    async def create(self, entity: str, data: dict[str, Any]) -> int:
+        """See Store.create."""
+        from spoolman.database import filament as db_filament  # noqa: PLC0415
+        from spoolman.database import spool as db_spool  # noqa: PLC0415
+        from spoolman.database import vendor as db_vendor  # noqa: PLC0415
+
+        with self.scope():
+            try:
+                if entity == "spool":
+                    row = await db_spool.create(db=self.db, **data)
+                elif entity == "filament":
+                    row = await db_filament.create(db=self.db, **data)
+                else:
+                    row = await db_vendor.create(db=self.db, **data)
+            except Exception as exc:
+                await self.db.rollback()
+                raise StepError(str(exc) or type(exc).__name__) from exc
+        self.changes.append({"entity": entity, "id": row.id, "field": "created", "new": row.id})
+        return row.id
+
+    async def duplicate_spool(self, spool_id: int) -> int:
+        """See Store.duplicate_spool."""
+        spool = await self._fresh("spool", spool_id)
+        return await self.create(
+            "spool",
+            {
+                "filament_id": spool.filament_id,
+                "initial_weight": spool.initial_weight,
+                "spool_weight": spool.spool_weight,
+                "price": spool.price,
+                "location": spool.location,
+                "lot_nr": spool.lot_nr,
+                "comment": spool.comment,
+                "extra": {f.key: f.value for f in spool.extra},
+            },
+        )
+
+    async def delete(self, entity: str, entity_id: int) -> None:
+        """See Store.delete."""
+        from spoolman.database import filament as db_filament  # noqa: PLC0415
+        from spoolman.database import spool as db_spool  # noqa: PLC0415
+        from spoolman.database import vendor as db_vendor  # noqa: PLC0415
+
+        await self._fresh(entity, entity_id)
+        with self.scope():
+            try:
+                if entity == "spool":
+                    await db_spool.delete(self.db, entity_id)
+                elif entity == "filament":
+                    await db_filament.delete(self.db, entity_id)
+                else:
+                    await db_vendor.delete(self.db, entity_id)
+            except Exception as exc:
+                await self.db.rollback()
+                if entity == "filament":
+                    raise StepError("The filament still has spools, or cannot be deleted.") from exc
+                raise StepError(str(exc) or type(exc).__name__) from exc
+        self.changes.append({"entity": entity, "id": entity_id, "field": "deleted", "new": True})
+
 
 def _combine(old: str | None, text: str, mode: str) -> str:
     if mode == "replace" or not old:
@@ -422,6 +567,9 @@ class SimStore(Store):
         """Start from the database, with records the person entered for the simulation."""
         super().__init__(db, types, extra_defs)
         self.copies: dict[tuple[str, int], dict[str, Any]] = {}
+        self.deleted: set[tuple[str, int]] = set()
+        self.tag_copies: dict[tuple[str, int], list[str]] = {}
+        self.next_id = -1
         for entity, records in (overrides or {}).items():
             for entity_id, record in records.items():
                 self.copies[(entity, entity_id)] = record
@@ -429,7 +577,11 @@ class SimStore(Store):
     async def load(self, entity: str, entity_id: int) -> dict[str, Any] | None:
         """See Store.load; simulated changes included."""
         key = (entity, entity_id)
+        if key in self.deleted:
+            return None
         if key not in self.copies:
+            if entity_id < 0:
+                return None
             loaded = await super().load(entity, entity_id)
             if loaded is None:
                 return None
@@ -510,6 +662,114 @@ class SimStore(Store):
             return False
         self._write("spool", spool_id, "archived", archived)
         return True
+
+    async def tags(self, entity: str, entity_id: int) -> list[str]:
+        """See Store.tags; simulated changes included."""
+        if await self.load(entity, entity_id) is None:
+            raise StepError(f"The {entity} #{entity_id} does not exist.")
+        return sorted(await _sim_tags(self, entity, entity_id))
+
+    async def tag_holder(self, uid: str) -> tuple[str, int] | None:
+        """See Store.tag_holder; simulated changes included."""
+        for (entity, entity_id), uids in self.tag_copies.items():
+            if uid in uids:
+                return entity, entity_id
+        holder = await super().tag_holder(uid)
+        if holder is not None and uid not in await _sim_tags(self, *holder):
+            return None
+        return holder
+
+    async def link_tag(self, entity: str, entity_id: int, uid: str) -> None:
+        """See Store.link_tag."""
+        uids = await _sim_tags(self, entity, entity_id)
+        if uid not in uids:
+            uids.append(uid)
+        self._sync_tags(entity, entity_id)
+        self.changes.append({"entity": entity, "id": entity_id, "field": "tags", "new": uid})
+
+    async def unlink_tag(self, entity: str, entity_id: int, uid: str) -> None:
+        """See Store.unlink_tag."""
+        uids = await _sim_tags(self, entity, entity_id)
+        if uid not in uids:
+            raise StepError(f"The tag {uid} is not linked to this {entity}.")
+        uids.remove(uid)
+        self._sync_tags(entity, entity_id)
+        self.changes.append({"entity": entity, "id": entity_id, "field": "tags", "old": uid})
+
+    def _sync_tags(self, entity: str, entity_id: int) -> None:
+        record = self.copies.get((entity, entity_id))
+        if record is not None and entity == "spool":
+            uids = sorted(self.tag_copies[(entity, entity_id)])
+            record["tags"] = uids
+            record["tag"] = uids[0] if uids else None
+
+    async def dry(self, spool_id: int) -> None:
+        """See Store.dry."""
+        from spoolman.database import spool_event  # noqa: PLC0415
+
+        if await self.load("spool", spool_id) is None:
+            raise StepError(f"The spool #{spool_id} does not exist.")
+        now = datetime.now(tz=timezone.utc).replace(microsecond=0)
+        if spool_event.DRYING_FIELD in self.extra_defs.get("spool", {}):
+            self._write("spool", spool_id, f"extra.{spool_event.DRYING_FIELD}", now)
+        self.changes.append({"entity": "spool", "id": spool_id, "field": "dried", "new": now})
+
+    async def create(self, entity: str, data: dict[str, Any]) -> int:
+        """See Store.create: a record with a negative id, which later steps of the simulation see."""
+        new_id = self.next_id
+        self.next_id -= 1
+        record: dict[str, Any] = {k: v for k, v in data.items() if k != "extra"}
+        record["id"] = new_id
+        record["extra"] = {}
+        if entity == "spool":
+            filament = await self.load("filament", int(data["filament_id"]))
+            if filament is None:
+                raise StepError(f"The filament #{data['filament_id']} does not exist.")
+            record["filament"] = filament
+            record.setdefault("initial_weight", filament.get("weight"))
+            if record.get("remaining_weight") is None:
+                record["remaining_weight"] = record.get("initial_weight")
+            record["used_weight"] = 0
+            record["archived"] = False
+            record["tags"], record["tag"] = [], None
+            record["label"] = f"#{new_id} {filament.get('name') or ''}".strip()
+        elif entity == "filament" and data.get("vendor_id") is not None:
+            record["vendor"] = await self.load("vendor", int(data["vendor_id"]))
+        self.copies[(entity, new_id)] = record
+        self.changes.append({"entity": entity, "id": new_id, "field": "created", "new": new_id})
+        return new_id
+
+    async def duplicate_spool(self, spool_id: int) -> int:
+        """See Store.duplicate_spool."""
+        current = await self.load("spool", spool_id)
+        if current is None:
+            raise StepError(f"The spool #{spool_id} does not exist.")
+        return await self.create(
+            "spool",
+            {
+                "filament_id": current.get("filament_id"),
+                "initial_weight": current.get("initial_weight"),
+                "spool_weight": current.get("spool_weight"),
+                "price": current.get("price"),
+                "location": current.get("location"),
+                "lot_nr": current.get("lot_nr"),
+                "comment": current.get("comment"),
+            },
+        )
+
+    async def delete(self, entity: str, entity_id: int) -> None:
+        """See Store.delete."""
+        if await self.load(entity, entity_id) is None:
+            raise StepError(f"The {entity} #{entity_id} does not exist.")
+        self.deleted.add((entity, entity_id))
+        self.changes.append({"entity": entity, "id": entity_id, "field": "deleted", "new": True})
+
+
+async def _sim_tags(store: SimStore, entity: str, entity_id: int) -> list[str]:
+    key = (entity, entity_id)
+    if key not in store.tag_copies:
+        store.tag_copies[key] = [] if entity_id < 0 else await Store.tags(store, entity, entity_id)
+    return store.tag_copies[key]
 
 
 def _recompute(record: dict[str, Any], path: str) -> None:

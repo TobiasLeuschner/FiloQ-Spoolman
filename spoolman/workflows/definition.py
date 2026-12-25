@@ -582,6 +582,31 @@ class _Validator:
         elif kind == "spool.load":
             self.check_expression(cfg.get("value"), f"{where}.config.value", available, step_id=sid)
             self.entities.add("spool")
+        elif kind in ("spool.tag", "filament.tag"):
+            if cfg.get("mode", "add") not in ("add", "remove", "remove_all"):
+                self.add(f"{where}.config.mode", "Unknown tag action.", "config_invalid", step_id=sid)
+            elif cfg.get("mode", "add") != "remove_all":
+                if not str(cfg.get("uid") or "").strip():
+                    self.add(f"{where}.config.uid", "Tag UID is required.", "config_missing", step_id=sid)
+                else:
+                    self.check_template(cfg.get("uid"), f"{where}.config.uid", available, step_id=sid)
+            if cfg.get("on_conflict", "fail") not in ("fail", "move", "skip"):
+                self.add(f"{where}.config.on_conflict", "Unknown tag action.", "config_invalid", step_id=sid)
+        elif kind in ("spool.create", "filament.create", "vendor.create"):
+            for spec in block.config:
+                if spec.kind == "expression":
+                    self.check_expression(
+                        cfg.get(spec.key),
+                        f"{where}.config.{spec.key}",
+                        available,
+                        step_id=sid,
+                        # A missing required one is reported above already.
+                        required=False,
+                    )
+                elif spec.kind.startswith("template"):
+                    self.check_template(cfg.get(spec.key), f"{where}.config.{spec.key}", available, step_id=sid)
+        elif kind == "spool.duplicate":
+            self.check_expression(cfg.get("count"), f"{where}.config.count", available, step_id=sid, required=False)
         elif kind == "spool.find":
             self.check_condition(
                 _normalize_condition(cfg.get("filter")), f"{where}.config.filter", {"__entity__"}, step_id=sid

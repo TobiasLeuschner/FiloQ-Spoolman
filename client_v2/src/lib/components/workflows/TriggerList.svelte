@@ -8,7 +8,7 @@
 	import type { Trigger } from '$lib/api/workflows';
 	import { schedulePreview } from '$lib/api/workflows';
 	import { editor, issuesOf } from '$lib/workflows/context';
-	import { findBlock, newTrigger } from '$lib/workflows/model';
+	import { cloneJson, findBlock, newTrigger } from '$lib/workflows/model';
 	import { formatDateTime } from '$lib/utils/datetime';
 	import * as m from '$lib/paraglide/messages';
 
@@ -102,7 +102,7 @@
 		kind="trigger"
 		onpick={(block, preset) => {
 			const t = newTrigger(block);
-			if (preset) t.config = { ...t.config, ...structuredClone(preset) };
+			if (preset) t.config = { ...t.config, ...cloneJson(preset) };
 			onchange([...triggers, t]);
 			picking = false;
 		}}

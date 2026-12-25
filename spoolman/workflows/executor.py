@@ -373,6 +373,192 @@ async def _archive(run: Run, step: dict[str, Any], depth: int) -> dict[str, Any]
     return {"changed": changed}
 
 
+def _uid(run: Run, step: dict[str, Any], missing: set[str]) -> str:
+    from spoolman.tags import normalize_uid  # noqa: PLC0415
+
+    raw = expressions.to_text(_render(run, step["config"].get("uid"), missing)).strip()
+    if not raw:
+        raise StepError(f"No tag UID{' (missing: ' + ', '.join(sorted(missing)) + ')' if missing else ''}.")
+    try:
+        return normalize_uid(raw)
+    except ValueError as exc:
+        raise StepError(f"{raw!r} is not a tag UID: {exc}") from exc
+
+
+async def _tag(run: Run, step: dict[str, Any], depth: int) -> dict[str, Any]:
+    entity = step["type"].split(".")[0]
+    cfg = step["config"]
+    mode = cfg.get("mode", "add")
+    entity_id = _entity_id(run, entity)
+    missing: set[str] = set()
+    would = "would be " if run.simulate else ""
+    changed = False
+    if mode == "remove_all":
+        uids = await run.store.tags(entity, entity_id)
+        for uid in uids:
+            await run.store.unlink_tag(entity, entity_id, uid)
+        changed = bool(uids)
+        message = f"{len(uids)} tags {would}unlinked" if uids else "No tags to unlink"
+    elif mode == "remove":
+        uid = _uid(run, step, missing)
+        if uid in await run.store.tags(entity, entity_id):
+            await run.store.unlink_tag(entity, entity_id, uid)
+            changed, message = True, f"Tag {uid} {would}unlinked"
+        else:
+            message = f"Tag {uid} is not linked to this {entity}"
+    else:
+        uid = _uid(run, step, missing)
+        holder = await run.store.tag_holder(uid)
+        if holder == (entity, entity_id):
+            message = f"Tag {uid} is already linked"
+        elif holder is not None and cfg.get("on_conflict", "fail") == "skip":
+            message = f"Tag {uid} left with {holder[0]} #{holder[1]}"
+        elif holder is not None and cfg.get("on_conflict", "fail") != "move":
+            raise StepError(f"The tag {uid} already belongs to {holder[0]} #{holder[1]}.")
+        else:
+            if holder is not None:
+                await run.store.unlink_tag(holder[0], holder[1], uid)
+            await run.store.link_tag(entity, entity_id, uid)
+            changed = True
+            moved = f" (moved from {holder[0]} #{holder[1]})" if holder is not None else ""
+            message = f"Tag {uid} {would}linked{moved}"
+    await _reload(run)
+    tags = await run.store.tags(entity, entity_id)
+    _log(run, step, "ok" if changed else "skipped", message, depth, tags=tags, missing=sorted(missing) or None)
+    return {"changed": changed, "tags": tags}
+
+
+async def _dry(run: Run, step: dict[str, Any], depth: int) -> dict[str, Any]:
+    await run.store.dry(_entity_id(run, "spool"))
+    await _reload(run)
+    _log(run, step, "ok", "Drying would be recorded" if run.simulate else "Drying recorded", depth)
+    return {}
+
+
+def _number(run: Run, value: Any, missing: set[str], label: str) -> float | None:  # noqa: ANN401
+    result = _expr(run, value, missing)
+    if result is None or (isinstance(result, str) and not result.strip()):
+        return None
+    number = expressions.to_number(result)
+    if number is None:
+        raise StepError(f"{label}: {_show(result)} is not a number.")
+    return float(number)
+
+
+def _text(run: Run, value: Any, missing: set[str], limit: int) -> str | None:  # noqa: ANN401
+    text = expressions.to_text(_render(run, value, missing)).strip() if value is not None else ""
+    return text[:limit] or None
+
+
+async def _switch_to(run: Run, entity: str, entity_id: int) -> None:
+    loaded = await run.store.load(entity, entity_id)
+    if loaded is None:
+        return
+    from spoolman.workflows.variables import entity_context  # noqa: PLC0415
+
+    run.entity_type, run.entity_id = entity, entity_id
+    run.entity_vars = entity_context(**{entity: loaded})
+
+
+async def _create(run: Run, step: dict[str, Any], depth: int) -> dict[str, Any]:
+    entity = step["type"].split(".")[0]
+    cfg = step["config"]
+    missing: set[str] = set()
+    if entity == "spool":
+        filament_id = _number(run, cfg.get("filament_id"), missing, "Filament ID")
+        if filament_id is None:
+            raise StepError(f"No filament ID{' (missing: ' + ', '.join(sorted(missing)) + ')' if missing else ''}.")
+        data: dict[str, Any] = {
+            "filament_id": int(filament_id),
+            "remaining_weight": _number(run, cfg.get("remaining_weight"), missing, "Remaining weight"),
+            "location": _text(run, cfg.get("location"), missing, 64),
+            "lot_nr": _text(run, cfg.get("lot_nr"), missing, 64),
+            "comment": _text(run, cfg.get("comment"), missing, 1024),
+        }
+    elif entity == "filament":
+        name = _text(run, cfg.get("name"), missing, 64)
+        if name is None:
+            raise StepError("The filament needs a name.")
+        vendor_id = _number(run, cfg.get("vendor_id"), missing, "Vendor ID")
+        density = _number(run, cfg.get("density"), missing, "Density")
+        diameter = _number(run, cfg.get("diameter"), missing, "Diameter")
+        if density is None or density <= 0 or diameter is None or diameter <= 0:
+            raise StepError("The filament needs a density and a diameter above 0.")
+        data = {
+            "name": name,
+            "vendor_id": int(vendor_id) if vendor_id is not None else None,
+            "material": _text(run, cfg.get("material"), missing, 64),
+            "density": density,
+            "diameter": diameter,
+            "weight": _number(run, cfg.get("weight"), missing, "Net weight"),
+            "spool_weight": _number(run, cfg.get("spool_weight"), missing, "Empty spool weight"),
+            "color_hex": (_text(run, cfg.get("color_hex"), missing, 7) or "").lstrip("#") or None,
+            "price": _number(run, cfg.get("price"), missing, "Price"),
+            "article_number": _text(run, cfg.get("article_number"), missing, 64),
+            "comment": _text(run, cfg.get("comment"), missing, 1024),
+        }
+    else:
+        name = _text(run, cfg.get("name"), missing, 64)
+        if name is None:
+            raise StepError("The vendor needs a name.")
+        data = {
+            "name": name,
+            "empty_spool_weight": _number(run, cfg.get("empty_spool_weight"), missing, "Empty spool weight"),
+            "comment": _text(run, cfg.get("comment"), missing, 1024),
+        }
+    data = {k: v for k, v in data.items() if v is not None}
+    new_id = await run.store.create(entity, data)
+    if cfg.get("switch"):
+        await _switch_to(run, entity, new_id)
+    _log(
+        run,
+        step,
+        "ok",
+        f"{entity.capitalize()} #{new_id} {'would be ' if run.simulate else ''}created",
+        depth,
+        id=new_id,
+        missing=sorted(missing) or None,
+    )
+    return {"id": new_id}
+
+
+async def _duplicate(run: Run, step: dict[str, Any], depth: int) -> dict[str, Any]:
+    count = int(min(max(expressions.to_number(step["config"].get("count", 1)) or 1, 1), 50))
+    spool_id = _entity_id(run, "spool")
+    ids = [await run.store.duplicate_spool(spool_id) for _ in range(count)]
+    if step["config"].get("switch"):
+        await _switch_to(run, "spool", ids[-1])
+    _log(
+        run,
+        step,
+        "ok",
+        f"{count} {'copy' if count == 1 else 'copies'} {'would be ' if run.simulate else ''}added: "
+        + ", ".join(f"#{i}" for i in ids),
+        depth,
+        ids=ids,
+    )
+    return {"id": ids[-1], "ids": ids}
+
+
+async def _delete(run: Run, step: dict[str, Any], depth: int) -> dict[str, Any]:
+    entity = step["type"].split(".")[0]
+    entity_id = _entity_id(run, entity)
+    await run.store.delete(entity, entity_id)
+    # Later steps find no such record any more; "This run has no spool to change" says why.
+    run.entity_vars = {k: v for k, v in run.entity_vars.items() if k != entity}
+    if run.entity_type == entity and run.entity_id == entity_id:
+        run.entity_id = None
+    _log(
+        run,
+        step,
+        "ok",
+        f"{entity.capitalize()} #{entity_id} {'would be ' if run.simulate else ''}deleted",
+        depth,
+        id=entity_id,
+    )
+    return {}
+
+
 async def _load(run: Run, step: dict[str, Any], depth: int) -> dict[str, Any]:
     missing: set[str] = set()
     value = _expr(run, step["config"].get("value"), missing)
@@ -735,6 +921,16 @@ _ACTIONS: Final = {
     "spool.weight": _weight,
     "spool.archive": _archive,
     "spool.load": _load,
+    "spool.tag": _tag,
+    "filament.tag": _tag,
+    "spool.dry": _dry,
+    "spool.create": _create,
+    "filament.create": _create,
+    "vendor.create": _create,
+    "spool.duplicate": _duplicate,
+    "spool.delete": _delete,
+    "filament.delete": _delete,
+    "vendor.delete": _delete,
     "spool.find": _find,
     "notify": _notify,
     "http.request": _http,
