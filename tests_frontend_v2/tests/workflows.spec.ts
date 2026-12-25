@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { APIRequestContext } from "@playwright/test";
+import { APIRequestContext, Locator } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { navTab, openApp, unique } from "./helpers";
 
@@ -145,6 +145,34 @@ test("a workflow run by hand from the spool it is for", async ({ page, request }
   }
 });
 
+/**
+ * Fields side by side in a settings grid: their controls start at the same height, also when
+ * one label wraps onto a second line. Returns what is out of line.
+ */
+async function misaligned(scope: Locator): Promise<string[]> {
+  return scope.locator(".wf-grid").evaluateAll((grids) => {
+    const out: string[] = [];
+    for (const grid of grids) {
+      const fields = [...grid.children].filter(
+        (c) => c.classList.contains("wf-field") && !c.classList.contains("wf-wide"),
+      ) as HTMLElement[];
+      const rows = new Map<number, number[]>();
+      for (const f of fields) {
+        if (f.children.length > 4) out.push(`${f.innerText.split("\n")[0]}: ${f.children.length} parts`);
+        const label = f.querySelector(":scope > .wf-label");
+        const control = label?.nextElementSibling as HTMLElement | null;
+        if (!label || !control) continue;
+        const row = Math.round(f.getBoundingClientRect().top);
+        rows.set(row, [...(rows.get(row) ?? []), Math.round(control.getBoundingClientRect().top)]);
+      }
+      for (const tops of rows.values()) {
+        if (Math.max(...tops) - Math.min(...tops) > 1) out.push(`controls at ${tops.join(", ")}`);
+      }
+    }
+    return out;
+  });
+}
+
 test("every trigger and step can be chosen and its settings used", async ({ page }) => {
   // Opens a fresh editor per entry, some fifty times, and works every setting of it.
   test.setTimeout(600_000);
@@ -165,6 +193,15 @@ test("every trigger and step can be chosen and its settings used", async ({ page
       card: () => page.locator(".steps:not(article .steps) > article").last(),
     },
   ];
+  // The workflow's options: a long label does not push its field below the one beside it.
+  // A narrow window, where the long label wraps.
+  await page.setViewportSize({ width: 560, height: 900 });
+  await page.goto("/workflows/edit");
+  const options = page.locator("section", { hasText: "Options" }).last();
+  await expect(options.getByText("Longest run (seconds)")).toBeVisible();
+  expect(await misaligned(options), "the options line up").toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
   for (const kind of kinds) {
     await page.goto("/workflows/edit");
     await kind.open().click();
@@ -214,6 +251,7 @@ test("every trigger and step can be chosen and its settings used", async ({ page
         await expect(vars).toBeHidden();
       }
       await expect(card, `“${label}” still shows after its settings were used`).toBeVisible();
+      expect(await misaligned(card), `the settings of “${label}” line up`).toEqual([]);
       expect(errors, `no script errors with “${label}”`).toEqual([]);
     }
   }

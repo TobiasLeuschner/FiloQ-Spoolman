@@ -59,6 +59,20 @@ textarea.wf-ctl.mono {
 .wf-wide {
 	grid-column: 1 / -1;
 }
+/* Fields side by side share their rows (label, control, help, error), so the
+   controls of a row line up even when one label wraps onto a second line. */
+@supports (grid-template-rows: subgrid) {
+	.wf-grid > .wf-field:not(.wf-wide) {
+		display: grid;
+		grid-row: span 4;
+		grid-template-rows: subgrid;
+		row-gap: 3px;
+		align-content: start;
+	}
+	.wf-grid > .wf-field:not(.wf-wide) > .wf-label {
+		align-self: end;
+	}
+}
 .wf-inline {
 	display: inline-flex;
 	align-items: center;

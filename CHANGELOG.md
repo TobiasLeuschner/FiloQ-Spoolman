@@ -21,6 +21,8 @@ This file collects what is not released yet.
   *Clear a field value*, *Copy a field value* or *Material changed*) did nothing when clicked, and
   *Duplicate* on a step did not work either. The editor copied them with `structuredClone`, which
   cannot copy the state they live in.
+* Workflow editor: fields side by side now line up when one label wraps onto a second line, such
+  as *Pause between runs for the same record* next to *Longest run* in the options.
 
 Editing workflows with an API key was released in
 [v0.40.0](https://github.com/TobiasLeuschner/FiloQ-Spoolman/releases/tag/v0.40.0), changing the level of an API key in
