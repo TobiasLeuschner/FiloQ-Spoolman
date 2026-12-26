@@ -10,13 +10,21 @@ const server = vi.hoisted(() => ({
 	isSet: true,
 	unreadable: false,
 	writes: 0,
-	defaultId: null as string | null
+	defaultId: null as string | null,
+	// Makes the next read answer late, the way a slow server does.
+	slowNextRead: false
 }));
 
 vi.mock('$lib/api/labelDesigns', async (importOriginal) => ({
 	normalize: (await importOriginal<typeof import('$lib/api/labelDesigns')>()).normalize,
 	getDesignsSetting: async () => {
 		if (server.unreadable) throw new Error('label_designs is not a list');
+		const read = structuredClone(server.designs);
+		if (server.slowNextRead) {
+			server.slowNextRead = false;
+			await new Promise((r) => setTimeout(r, 20));
+			return { designs: read, isSet: server.isSet };
+		}
 		return { designs: structuredClone(server.designs), isSet: server.isSet };
 	},
 	saveDesigns: async (designs: LabelDesign[]) => {
@@ -45,6 +53,7 @@ describe('label designs store', () => {
 		server.unreadable = false;
 		server.writes = 0;
 		server.defaultId = null;
+		server.slowNextRead = false;
 		labelDesigns.loaded = false;
 		await labelDesigns.load();
 	});
@@ -114,5 +123,21 @@ describe('label designs store', () => {
 		await labelDesigns.load();
 		expect(labelDesigns.defaultId).toBe('gone');
 		expect(labelDesigns.defaultDesign).toBeNull();
+	});
+
+	it('keeps a design created while the designs are still loading', async () => {
+		labelDesigns.loaded = false;
+		server.slowNextRead = true;
+		const loading = labelDesigns.load();
+		const created = await labelDesigns.create({ preset: THERMAL_PRESETS[0], name: 'Made during load' });
+		await loading;
+		expect(labelDesigns.designs.map((d) => d.id)).toContain(created.id);
+		expect(names()).toEqual(['Shelf labels', 'Thermal 50×30', 'Made during load']);
+	});
+
+	it('reads the designs once for callers that ask at the same time', async () => {
+		labelDesigns.loaded = false;
+		await Promise.all([labelDesigns.load(), labelDesigns.load()]);
+		expect(labelDesigns.designs).toHaveLength(2);
 	});
 });
