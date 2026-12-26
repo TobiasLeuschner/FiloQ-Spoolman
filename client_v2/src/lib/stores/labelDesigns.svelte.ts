@@ -36,11 +36,24 @@ class LabelDesigns {
 		this.defaultId = id;
 	}
 
-	async load(): Promise<void> {
-		if (this.loaded) return;
-		this.defaultId = await getDefaultDesignId();
+	/** The load in progress, shared by everyone who asks for it meanwhile. */
+	private loading: Promise<void> | null = null;
+
+	/**
+	 * Load the designs and the default, once. A change made while this runs waits
+	 * for it (see update), so the list loaded here can't replace a design created
+	 * meanwhile, such as one made with "New" on a page that is still loading.
+	 */
+	load(): Promise<void> {
+		if (this.loaded) return Promise.resolve();
+		this.loading ??= this.read().finally(() => (this.loading = null));
+		return this.loading;
+	}
+
+	private async read(): Promise<void> {
 		try {
-			const { designs, isSet } = await getDesignsSetting();
+			const [{ designs, isSet }, defaultId] = await Promise.all([getDesignsSetting(), getDefaultDesignId()]);
+			this.defaultId = defaultId;
 			// First run (setting never written): pull the v1 client's print presets
 			// across so upgrading users keep their labels. Only persist when there was
 			// something to import, so a genuinely new user still starts empty.
@@ -75,6 +88,7 @@ class LabelDesigns {
 	 * can't be read, this throws before anything is written.
 	 */
 	private async update(change: (designs: LabelDesign[]) => LabelDesign[]): Promise<void> {
+		if (this.loading) await this.loading;
 		const { designs } = await getDesignsSetting();
 		const next = change(designs);
 		await saveDesigns(next);
