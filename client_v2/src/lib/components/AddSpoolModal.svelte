@@ -12,7 +12,11 @@
 	import Printer from '@lucide/svelte/icons/printer';
 	import ExtraFieldsSection from './ExtraFieldsSection.svelte';
 	import NewFilamentCards from './NewFilamentCards.svelte';
-	import type { Filament, Extra, MultiColorDirection } from '$lib/types';
+	import type { Filament, Extra, MultiColorDirection, Spool } from '$lib/types';
+	import type { LabelDesign } from '$lib/labels/types';
+	import { labelDesigns } from '$lib/stores/labelDesigns.svelte';
+	import { defaultSpoolDesign, printSpoolLabels } from '$lib/labels/spoolPrint';
+	import { toasts } from '$lib/stores/toasts.svelte';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
 	import { serverInfo } from '$lib/stores/serverInfo.svelte';
@@ -355,6 +359,32 @@
 	 */
 	type AfterSubmit = 'close' | 'another' | 'print';
 
+	/**
+	 * Print the new spools' labels straight away, with the default spool design and
+	 * its print layout. Only with no spool design to print with yet does it go to
+	 * the labels page, whose Print tab then offers to create one, with these
+	 * spools already selected.
+	 */
+	async function printCreated(spools: Spool[]) {
+		let design: LabelDesign | null = null;
+		try {
+			await labelDesigns.load();
+			design = defaultSpoolDesign(labelDesigns.designs, labelDesigns.defaultId);
+		} catch (e) {
+			console.error('Failed to load label designs', e);
+		}
+		if (!design) {
+			await goto(resolve(`/labels?spools=${spools.map((s) => s.id).join(',')}`));
+			return;
+		}
+		try {
+			await printSpoolLabels(design, spools);
+		} catch (e) {
+			console.error('Print failed', e);
+			toasts.error(m['add.printFailed']());
+		}
+	}
+
 	async function submit(after: AfterSubmit = 'close') {
 		const andAnother = after === 'another';
 		if (submitting || !(creating || chosen)) return;
@@ -415,13 +445,11 @@
 			if (lastUsed) body.last_used = lastUsed;
 			if (Object.keys(extraValues).length) body.extra = extraValues;
 
-			const createdIds: number[] = [];
-			for (let i = 0; i < n; i++) createdIds.push(Number((await spoolSource.createSpool(body)).id));
+			const createdSpools: Spool[] = [];
+			for (let i = 0; i < n; i++) createdSpools.push(await spoolSource.createSpool(body));
 			if (after === 'print') {
 				close();
-				// The labels page reads ?spools= and opens straight on its Print tab
-				// with these spools selected and the saved design and layout in place.
-				await goto(resolve(`/labels?spools=${createdIds.join(',')}`));
+				await printCreated(createdSpools);
 				return;
 			}
 			if (andAnother && created) {

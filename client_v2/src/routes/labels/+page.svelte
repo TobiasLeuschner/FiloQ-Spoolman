@@ -13,6 +13,7 @@
 	import * as m from '$lib/paraglide/messages';
 	import Plus from '@lucide/svelte/icons/plus';
 	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
+	import Star from '@lucide/svelte/icons/star';
 
 	// Spool ids to pre-select in the print tab (deep-link, e.g. /labels?spools=1,2).
 	const preselected = $derived(
@@ -38,10 +39,21 @@
 		else visitedPrint = true;
 	});
 
+	// Sent here again with other spools while the page is still open (the route
+	// doesn't remount for a new query): show those, not the ones from before.
+	const preselectedKey = $derived(preselected.join(','));
+	let seenKey = untrack(() => preselectedKey);
+	$effect(() => {
+		if (preselectedKey === seenKey) return;
+		seenKey = preselectedKey;
+		if (preselected.length > 0) tab = 'print';
+	});
+
 	$effect(() => {
 		void labelDesigns.load().then(() => {
 			if (selectedId === null && labelDesigns.designs.length > 0) {
-				selectDesign(labelDesigns.designs[0].id);
+				// The chosen default design, or the first one when none is chosen.
+				selectDesign((labelDesigns.defaultDesign ?? labelDesigns.designs[0]).id);
 			} else if (labelDesigns.designs.length === 0 && untrack(() => preselected).length > 0) {
 				// Sent here to print (e.g. "Add & print label") with nothing to print with
 				// yet: offer the design picker at once instead of a blank page.
@@ -122,6 +134,18 @@
 			if (labelDesigns.designs.length > 0) selectDesign(labelDesigns.designs[0].id);
 		});
 	}
+	const isDefault = $derived(selectedId !== null && selectedId === labelDesigns.defaultId);
+	async function toggleDefault() {
+		const id = selectedId;
+		if (!id) return;
+		try {
+			await labelDesigns.setDefault(isDefault ? null : id);
+		} catch (e) {
+			console.error('Failed to set the default label design', e);
+			toasts.error(m['labels.storeFailed']());
+		}
+	}
+
 	async function save() {
 		if (!working) return;
 		const design = clone(working);
@@ -163,7 +187,9 @@
 					<option value="">{m['labels.noDesignsOption']()}</option>
 				{/if}
 				{#each labelDesigns.designs as d (d.id)}
-					<option value={d.id}>{d.name}</option>
+					<option value={d.id}
+						>{d.id === labelDesigns.defaultId ? m['labels.defaultOption']({ name: d.name }) : d.name}</option
+					>
 				{/each}
 			</select>
 
@@ -180,6 +206,13 @@
 				><ArrowUpDown size={15} /> {m['labels.transfer.open']()}</Button
 			>
 			{#if working}
+				<Button
+					variant="outline"
+					onclick={toggleDefault}
+					title={isDefault ? m['labels.defaultUnsetHint']() : m['labels.defaultSetHint']()}
+					><Star size={15} fill={isDefault ? 'currentColor' : 'none'} />
+					{isDefault ? m['labels.isDefault']() : m['labels.makeDefault']()}</Button
+				>
 				<Button variant="outline" onclick={duplicate}>{m['labels.duplicate']()}</Button>
 				<Button variant="outline" onclick={remove}>{m['buttons.delete']()}</Button>
 				<Button onclick={save} disabled={saving || !dirty}
@@ -226,7 +259,9 @@
 			{/if}
 			{#if visitedPrint}
 				<div class:hidden={tab !== 'print'}>
-					<PrintLayoutPanel design={working} {preselected} />
+					{#key preselectedKey}
+						<PrintLayoutPanel design={working} {preselected} />
+					{/key}
 				</div>
 			{/if}
 		{:else}

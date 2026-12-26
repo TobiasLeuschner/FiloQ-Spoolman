@@ -1,4 +1,9 @@
-import { getDesignsSetting, saveDesigns } from '$lib/api/labelDesigns';
+import {
+	getDefaultDesignId,
+	getDesignsSetting,
+	saveDefaultDesignId,
+	saveDesigns
+} from '$lib/api/labelDesigns';
 import { importV1Presets } from '$lib/labels/migrateV1';
 import { newDesign, type LabelDesign } from '$lib/labels/types';
 import { presetDesign, type LabelPreset } from '$lib/labels/presets';
@@ -16,10 +21,24 @@ function uid(): string {
 
 class LabelDesigns {
 	designs = $state<LabelDesign[]>([]);
+	/** The chosen default design's id; it may name a design deleted since. */
+	defaultId = $state<string | null>(null);
 	loaded = $state(false);
+
+	/** The default design, if one is chosen and still exists. */
+	get defaultDesign(): LabelDesign | null {
+		return this.designs.find((d) => d.id === this.defaultId) ?? null;
+	}
+
+	/** Make a design the default, or clear the default with null. */
+	async setDefault(id: string | null): Promise<void> {
+		await saveDefaultDesignId(id);
+		this.defaultId = id;
+	}
 
 	async load(): Promise<void> {
 		if (this.loaded) return;
+		this.defaultId = await getDefaultDesignId();
 		try {
 			const { designs, isSet } = await getDesignsSetting();
 			// First run (setting never written): pull the v1 client's print presets

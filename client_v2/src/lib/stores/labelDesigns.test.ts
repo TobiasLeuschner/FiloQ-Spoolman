@@ -9,7 +9,8 @@ const server = vi.hoisted(() => ({
 	designs: [] as LabelDesign[],
 	isSet: true,
 	unreadable: false,
-	writes: 0
+	writes: 0,
+	defaultId: null as string | null
 }));
 
 vi.mock('$lib/api/labelDesigns', async (importOriginal) => ({
@@ -21,6 +22,10 @@ vi.mock('$lib/api/labelDesigns', async (importOriginal) => ({
 	saveDesigns: async (designs: LabelDesign[]) => {
 		server.writes++;
 		server.designs = structuredClone(designs);
+	},
+	getDefaultDesignId: async () => server.defaultId,
+	saveDefaultDesignId: async (id: string | null) => {
+		server.defaultId = id;
 	}
 }));
 vi.mock('$lib/labels/migrateV1', () => ({ importV1Presets: async () => [] }));
@@ -39,6 +44,7 @@ describe('label designs store', () => {
 		server.isSet = true;
 		server.unreadable = false;
 		server.writes = 0;
+		server.defaultId = null;
 		labelDesigns.loaded = false;
 		await labelDesigns.load();
 	});
@@ -91,5 +97,22 @@ describe('label designs store', () => {
 		expect(new Set(ids).size).toBe(ids.length);
 		expect(added.map((d) => d.id)).not.toContain('a');
 		expect(labelDesigns.designs).toHaveLength(5);
+	});
+
+	it('chooses a default without writing the designs', async () => {
+		const before = structuredClone(server.designs);
+		await labelDesigns.setDefault('b');
+		expect(server.defaultId).toBe('b');
+		expect(labelDesigns.defaultDesign?.name).toBe('Thermal 50×30');
+		expect(server.writes).toBe(0);
+		expect(server.designs).toEqual(before);
+	});
+
+	it('reads the default on load and ignores one whose design is gone', async () => {
+		server.defaultId = 'gone';
+		labelDesigns.loaded = false;
+		await labelDesigns.load();
+		expect(labelDesigns.defaultId).toBe('gone');
+		expect(labelDesigns.defaultDesign).toBeNull();
 	});
 });
