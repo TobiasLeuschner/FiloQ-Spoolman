@@ -1,5 +1,5 @@
 import { getJson } from './http';
-import { setSetting, type SettingResponse } from './settings';
+import { parseSetting, setSetting, type SettingResponse } from './settings';
 import { DEFAULT_LAYOUT, type LabelDesign } from '$lib/labels/types';
 
 // Label designs are stored as a JSON array in the `label_designs` server setting
@@ -38,4 +38,23 @@ export async function getDesignsSetting(): Promise<{ designs: LabelDesign[]; isS
 
 export async function saveDesigns(designs: LabelDesign[]): Promise<void> {
 	await setSetting('label_designs', designs);
+}
+
+/**
+ * The id of the default design (`label_default_design`), or null when none is
+ * chosen. A server without the setting yet answers with an error: that, too,
+ * means none, so the labels still work against it.
+ */
+export async function getDefaultDesignId(): Promise<string | null> {
+	try {
+		const s = await getJson<SettingResponse>('/setting/label_default_design');
+		const id = parseSetting<unknown>(s, '');
+		return typeof id === 'string' && id !== '' ? id : null;
+	} catch {
+		return null;
+	}
+}
+
+export async function saveDefaultDesignId(id: string | null): Promise<void> {
+	await setSetting('label_default_design', id ?? '');
 }

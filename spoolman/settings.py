@@ -71,6 +71,9 @@ register_setting("auto_archive_empty_spools", SettingType.BOOLEAN, json.dumps(ob
 register_setting("auto_archive_below_weight", SettingType.NUMBER, json.dumps(0))
 register_setting("print_presets", SettingType.ARRAY, json.dumps([]))
 register_setting("label_designs", SettingType.ARRAY, json.dumps([]))
+# The id of the label design the labels page opens on and "Add & print label" prints with. Kept
+# apart from label_designs so choosing it never rewrites a design. "": none chosen.
+register_setting("label_default_design", SettingType.STRING, json.dumps(""))
 
 register_setting("extra_fields_vendor", SettingType.ARRAY, json.dumps([]))
 register_setting("extra_fields_filament", SettingType.ARRAY, json.dumps([]))

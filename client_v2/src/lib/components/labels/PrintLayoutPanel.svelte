@@ -23,9 +23,7 @@
 	import { isAbortError } from '$lib/api/http';
 	import { getLocationIds, type LocationRef } from '$lib/api/locations';
 	import { inventory } from '$lib/stores/inventory.svelte';
-	import { toasts } from '$lib/stores/toasts.svelte';
-	import { linkTag } from '$lib/api/tags';
-	import { ensureQrCodes, QR_TAG_FORMAT, spoolQrCode } from '$lib/labels/appLink';
+	import { spoolBinding, spoolOutputBindings } from '$lib/labels/spoolPrint';
 	import { settings } from '$lib/stores/settings.svelte';
 	import type { Spool, Filament, Tag } from '$lib/types';
 	import * as m from '$lib/paraglide/messages';
@@ -281,12 +279,6 @@
 		selected = new Set();
 	}
 
-	function bindingFor(s: Spool): LabelBinding {
-		const filament = inventory.filamentById(s.filamentId);
-		const vendor = filament ? inventory.vendorById(filament.vendorId) : undefined;
-		return { spool: s, filament, vendor };
-	}
-
 	// --- Filament selection (filament labels) ------------------------------------
 	let selectedF = $state<Set<string>>(new Set());
 	let fSearch = $state('');
@@ -377,7 +369,7 @@
 				: [...selected]
 						.map((id) => inventory.spoolById(id))
 						.filter((s): s is Spool => !!s)
-						.map(bindingFor)
+						.map(spoolBinding)
 	);
 
 	// Preview caption: the id of the first selected subject, labelled by kind.
@@ -391,32 +383,14 @@
 	const previewFitW = $derived(previewW > 0 ? Math.min(PREVIEW_W, previewW) : PREVIEW_W);
 
 	/**
-	 * The bindings to print or save. A spool design whose QR code opens the FiloQ
-	 * app first gives each spool without one its own code (linked as a tag), so
-	 * the labels carry it; a spool that can't get one keeps the default code.
+	 * The bindings to print or save: for spool labels, with the app's QR codes
+	 * linked first when the design carries them (see spoolOutputBindings).
 	 */
 	async function outputBindings(): Promise<LabelBinding[]> {
-		const wantsCodes = design.elements.some((e) => e.type === 'qr' && e.encoding === 'app');
-		if (kind !== 'spool' || !wantsCodes) return bindings;
-		// The inventory learns about a new tag through live sync, a moment later: a
-		// code linked by the previous print counts already, so a second print right
-		// after doesn't link another one.
-		const spools = bindings
-			.map((b) => b.spool)
-			.filter((s): s is Spool => !!s)
-			.map((s) => {
-				const linked = linkedCodes.get(s.id);
-				return linked && !spoolQrCode(s.tags) ? { ...s, tags: [...s.tags, linked] } : s;
-			});
-		const { spools: withCodes, failed } = await ensureQrCodes(spools, async (id, code) => {
-			const tag = await linkTag({ kind: 'spool', id }, code, QR_TAG_FORMAT);
-			linkedCodes.set(id, tag);
-			return tag;
-		});
-		if (failed > 0) toasts.error(m['labels.appCodesFailed']({ count: failed }));
-		return withCodes.map(bindingFor);
+		if (kind !== 'spool') return bindings;
+		const spools = bindings.map((b) => b.spool).filter((s): s is Spool => !!s);
+		return spoolOutputBindings(design, spools, linkedCodes);
 	}
-	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
 	const linkedCodes = new Map<number, Tag>();
 
 	async function doPrint() {
