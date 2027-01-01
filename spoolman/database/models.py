@@ -397,6 +397,11 @@ class AuthApiKey(Base):
         server_default=false(),
         comment="Whether the key may edit workflows, if its owner is an administrator.",
     )
+    edit_sensors: Mapped[bool] = mapped_column(
+        default=False,
+        server_default=false(),
+        comment="Whether the key may set up sensors, if its owner is an administrator.",
+    )
 
 
 class AuthAuditLog(Base):
@@ -862,3 +867,62 @@ class WorkflowTemplate(Base):
     color: Mapped[str | None] = mapped_column(String(16))
     definition: Mapped[str] = mapped_column(Text())
     created: Mapped[datetime] = mapped_column()
+
+
+class SensorSource(Base):
+    """Where climate readings come from: a Home Assistant instance or any HTTP/JSON endpoint.
+
+    `config` holds what may be shown (the URL, header names); `secret` holds the Home Assistant
+    token and header values, encrypted with spoolman.secretbox and never returned by the API.
+    """
+
+    __tablename__ = "sensor_source"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(16), comment="home_assistant or http.")
+    config: Mapped[str] = mapped_column(Text(), comment="JSON object, no secrets.")
+    secret: Mapped[str | None] = mapped_column(Text(), comment="Encrypted JSON object.")
+    created: Mapped[datetime] = mapped_column()
+    last_success: Mapped[datetime | None] = mapped_column()
+    last_error: Mapped[str | None] = mapped_column(String(512))
+    last_error_at: Mapped[datetime | None] = mapped_column()
+
+
+class SensorBinding(Base):
+    """Sensors of one source assigned to a location or to a single spool.
+
+    A location is addressed by its stable id (`location_id.id`), so the binding survives a
+    rename. Its values are written to every active spool stored there and to the location's
+    extra fields. A spool binding wins over its location's binding, per value.
+    """
+
+    __tablename__ = "sensor_binding"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("sensor_source.id", ondelete="CASCADE"), index=True)
+    location_id: Mapped[int | None] = mapped_column(ForeignKey("location_id.id", ondelete="CASCADE"), index=True)
+    spool_id: Mapped[int | None] = mapped_column(ForeignKey("spool.id", ondelete="CASCADE"), index=True)
+    humidity: Mapped[str | None] = mapped_column(Text(), comment="JSON: entity, path, fahrenheit.")
+    temperature: Mapped[str | None] = mapped_column(Text(), comment="JSON: entity, path, fahrenheit.")
+    max_humidity: Mapped[float | None] = mapped_column(comment="Percent. Null for the general limit.")
+    created: Mapped[datetime] = mapped_column()
+    last_humidity: Mapped[float | None] = mapped_column()
+    last_temperature: Mapped[float | None] = mapped_column()
+    last_read: Mapped[datetime | None] = mapped_column(comment="When a value was last read.")
+    last_error: Mapped[str | None] = mapped_column(String(512))
+    last_error_at: Mapped[datetime | None] = mapped_column()
+    last_stored: Mapped[datetime | None] = mapped_column(comment="When a reading was last kept in the history.")
+
+
+class SensorReading(Base):
+    """One point of a binding's climate history. Kept at most every few minutes, then pruned."""
+
+    __tablename__ = "sensor_reading"
+    __table_args__ = (Index("ix_sensor_reading_binding_at", "binding_id", "at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    binding_id: Mapped[int] = mapped_column(ForeignKey("sensor_binding.id", ondelete="CASCADE"))
+    at: Mapped[datetime] = mapped_column(index=True)
+    humidity: Mapped[float | None] = mapped_column()
+    temperature: Mapped[float | None] = mapped_column()

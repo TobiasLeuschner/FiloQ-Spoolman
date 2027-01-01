@@ -30,6 +30,9 @@ _Keep track of your inventory of 3D-printer filament spools — in the look of t
 * **Notifications**: nearly empty spools, low stock, due stocktakes and dryings, implausible weighings,
   updates and backups, in the web client and the app and optionally by webhook, ntfy, Gotify, Discord,
   Telegram, e-mail or Home Assistant. Thresholds per spool, filament or material; instant or daily digest.
+* **Sensors**: humidity and temperature from Home Assistant or any HTTP/JSON endpoint, read by the server
+  around the clock and assigned to a location or a single spool, with a climate history and a limit per place.
+  The values go to the spools' extra fields, so the FiloQ app and other clients show them.
 * **CSV import and bulk changes**: an import wizard with column mapping, preview, validation, a journal and
   undo; exports of a selection; bulk edits of location, filament, prices and extra fields, archive and delete.
 * **Backups**: manual and scheduled, compressed and optionally encrypted, to local storage, a NAS, S3,
@@ -39,7 +42,7 @@ _Keep track of your inventory of 3D-printer filament spools — in the look of t
 * The update check and the links in the web client point to this repository.
 
 Documentation: [API extensions](documentation/API.md) · [Notifications](documentation/NOTIFICATIONS.md) ·
-[Backups](documentation/BACKUPS.md) · [Third-party software](documentation/THIRD_PARTY.md) ·
+[Backups](documentation/BACKUPS.md) · [Sensors](documentation/SENSORS.md) · [Third-party software](documentation/THIRD_PARTY.md) ·
 [FiloQ app integration](documentation/APP_INTEGRATION.md) · [Upgrading](documentation/UPGRADING.md)
 
 ### FiloQ app

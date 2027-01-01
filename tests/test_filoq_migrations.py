@@ -29,6 +29,9 @@ NEW_TABLES = (
     "import_item",
     "backup_record",
     "backup_config",
+    "sensor_source",
+    "sensor_binding",
+    "sensor_reading",
 )
 
 

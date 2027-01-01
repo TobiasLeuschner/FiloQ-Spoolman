@@ -12,8 +12,16 @@
 		points,
 		format,
 		ariaLabel,
-		height = 180
-	}: { points: LinePoint[]; format: (v: number) => string; ariaLabel: string; height?: number } = $props();
+		height = 180,
+		threshold = null
+	}: {
+		points: LinePoint[];
+		format: (v: number) => string;
+		ariaLabel: string;
+		height?: number;
+		/** A limit drawn as a dashed line, e.g. the humidity a place should stay below. */
+		threshold?: number | null;
+	} = $props();
 
 	// Drawn at the container's real width, so text stays at its stated size at any width.
 	let clientWidth = $state(640);
@@ -27,7 +35,7 @@
 	let svgEl = $state<SVGSVGElement>();
 
 	let values = $derived(points.map((p) => p.value).filter((v): v is number => v !== null));
-	let max = $derived(nice(Math.max(0, ...values)));
+	let max = $derived(nice(Math.max(0, ...values, threshold ?? 0)));
 	let plotW = $derived(W - PAD_L - PAD_R);
 	let plotH = $derived(height - PAD_T - PAD_B);
 	let labelEvery = $derived(Math.max(1, Math.ceil(points.length / Math.max(2, Math.floor(plotW / 72)))));
@@ -85,6 +93,9 @@
 				<text class="tick" x={x(i)} y={height - 6} text-anchor="middle">{p.label}</text>
 			{/if}
 		{/each}
+		{#if threshold !== null}
+			<line class="limit" x1={PAD_L} x2={W - PAD_R} y1={y(threshold)} y2={y(threshold)} />
+		{/if}
 		<path class="line" d={path} />
 		<!-- A value with no neighbour draws no line, so it gets a dot of its own. -->
 		{#each points as p, i (i)}
@@ -135,6 +146,11 @@
 		stroke-width: 2;
 		stroke-linejoin: round;
 		stroke-linecap: round;
+	}
+	.limit {
+		stroke: var(--danger);
+		stroke-dasharray: 5 4;
+		opacity: 0.8;
 	}
 	.cross {
 		stroke: var(--text-faint);

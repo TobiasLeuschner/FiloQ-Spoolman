@@ -33,6 +33,7 @@ described here are on its branch `feature/filoq-spoolman-extensions`.
 | `statistics` | `statistics` | More → Statistics |
 | `notifications` | `notifications` | More → Server notifications |
 | `idempotencyKeys` | `idempotency_keys` | Safe resend of offline bookings |
+| `serverSensors` | `sensors` | The server reads the sensors; the app reads none for the instance (see below) |
 | `csvImport`, `bulkEdit`, `backups` | `csv_import`, `bulk_edit`, `backups` | Detected; handled in the web client |
 | `featureVersion(name)` | any | For future feature versions |
 
@@ -68,6 +69,7 @@ never queued.
 | Spool → History | `/spool/:id/history` | `GET /spool/{id}/history?category=&limit=30&offset=` (endless list), `GET /spool/{id}/history/summary` |
 | More → Server notifications | `/server-notifications` | `GET /notification?lang=<app language>&unread_only=&limit=30&offset=`, `GET /notification/summary` (badge), `POST /notification/{id}/read`/`unread`, `POST /notification/read-all` |
 | More → Statistics | `/statistics` | `GET /stats/inventory`, `GET /stats/consumption?date_from=&date_to=&granularity=day\|week\|month&group_by=material&compare=true` |
+| Settings → Sensors | `/sensors` | `GET /sensor/bindings` (every minute while open), `GET /sensor/history?binding_id=&hours=24\|168\|720\|2160`, `POST /sensor/read`, `POST /sensor/import` (administrator session) |
 
 * **History**: consumed amount, per day, value per currency, number of entries, the remaining
   weight as a step line, a note when the spool is older than the history, filter chips per
@@ -84,6 +86,27 @@ never queued.
 Errors use the app's existing error views (`ApiException`): 401/403 show the permission message,
 offline shows cached data where available, 503 during a restore is a temporary server error and the
 pull-to-refresh retries.
+
+## Sensors
+
+With `sensors` the server reads humidity and temperature ([SENSORS.md](SENSORS.md)) and the app
+stops its own reading for that instance, in the foreground and in the background task, so nothing
+runs twice and nothing is set up twice. Until the capabilities are known the app reads nothing;
+when they cannot be fetched, the last answer (kept per instance for the background task) counts.
+
+* The climate badges on locations, the spool detail and the dashboard's "humidity too high" use the
+  server's assignments and `limit` instead of the app's setup.
+* The humidity notification stays an app feature: the background task asks `GET /sensor/bindings`
+  and notifies for `last_humidity` above `limit`, once per condition, as before.
+* Setup in the app: when `GET /auth/session` says `can_edit_sensors`, Settings → Sensors lists the
+  server's sources and assignments and edits them with the app's own screens, through the `/sensor`
+  routes (`ServerSensorSetup`; `LocalSensorSetup` is the app's own setup). Tokens and header values
+  are write-only: an empty field keeps the stored one. An administrator's app key is issued with
+  `edit_sensors`; for an older key the app offers to turn it on once in an administrator session
+  (`AccountAuth.asAdmin`: sign in, `PATCH /auth/apikey/{keyId}`, sign out; the password is not
+  kept). That works only for the administrator's own key.
+* Hand-over of the app's setup: `POST /sensor/import` with the app's key, on 403 in an
+  administrator session. After a complete import the app removes its own setup.
 
 ## Permissions
 

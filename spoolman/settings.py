@@ -146,3 +146,9 @@ register_setting("workflow_execution_retention_days", SettingType.NUMBER, json.d
 # Saved column mappings of the CSV import, by name: {"name": {"entity": ..., "mapping": {...},
 # "options": {...}}}. No credentials.
 register_setting("import_templates", SettingType.OBJECT, json.dumps({}))
+
+# Sensors (spoolman.sensors): how often the server reads them, the humidity above which a
+# place counts as too humid (a binding may set its own), and how long the climate history is kept.
+register_setting("sensor_interval_minutes", SettingType.NUMBER, json.dumps(5))
+register_setting("sensor_humidity_limit", SettingType.NUMBER, json.dumps(40))
+register_setting("sensor_history_days", SettingType.NUMBER, json.dumps(90))

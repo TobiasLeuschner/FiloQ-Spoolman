@@ -1178,6 +1178,9 @@ async def delete(db: AsyncSession, spool_id: int, *, commit: bool = True) -> mod
 
     await stocktake.detach_spool(db, spool_id)
     await spool_event.detach_spool(db, spool)
+    from spoolman.sensors import engine as sensors  # noqa: PLC0415 - imports this module
+
+    await sensors.detach_spool(db, spool_id)
     await db.delete(spool)
     if not commit:
         await db.flush()

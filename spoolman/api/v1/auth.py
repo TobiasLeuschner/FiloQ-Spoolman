@@ -84,6 +84,7 @@ def _session_info(principal: Principal | None, user: models.AuthUserInfo | None 
         is_admin=principal.is_admin,
         is_owner=principal.is_owner,
         can_edit_workflows=principal.can_edit_workflows and principal.covers(Level.MANAGE),
+        can_edit_sensors=principal.can_edit_sensors and principal.covers(Level.MANAGE),
         user=user,
     )
 
@@ -369,6 +370,7 @@ async def get_session(
             is_admin=True,
             is_owner=True,
             can_edit_workflows=True,
+            can_edit_sensors=True,
         )
 
     principal = await resolve_principal(request)

@@ -32,7 +32,7 @@ GET /api/v1/capabilities
     "cost_statistics": 1, "notifications": 1, "notification_channels": 1, "csv_import": 1,
     "bulk_edit": 1, "export_selection": 1, "backups": 1, "idempotency_keys": 1,
     "change_source_headers": 1, "workflows": 1, "workflow_webhooks": 1, "workflow_http": 1,
-    "workflow_schedules": 1
+    "workflow_schedules": 1, "sensors": 1
   }
 }
 ```
@@ -338,6 +338,10 @@ Steps can also have `name`, `enabled`, `condition` (skips only that step), `on_e
 Run statuses: `pending`, `scheduled` (waiting; `resume_at`), `running`, `success`, `partial`,
 `skipped` (with the reason in `summary`, e.g. a prevented loop), `failed`, `cancelled`.
 
+## Sensors (`sensors`)
+
+Humidity and temperature read by the server; see [SENSORS.md](SENSORS.md) for the endpoints.
+
 ## Endpoint list with permissions
 
 Levels: **read** < **edit** < **manage**; **administrator** additionally needs the administrator
@@ -359,6 +363,9 @@ The server refuses to start if a route has no permission check.
 | POST | /notification/evaluate | manage |
 | DELETE | /notification/{id} | manage |
 | GET, POST, PATCH, DELETE | /notification/providers, /notification/channels, /notification/channels/{id}, /notification/channels/{id}/test | administrator |
+| GET | /sensor/bindings, /sensor/history | read |
+| POST | /sensor/read | manage |
+| GET, POST, PATCH, DELETE | /sensor/sources, /sensor/sources/{id}, /sensor/sources/test, /sensor/sources/{id}/test, /sensor/sources/{id}/entities, /sensor/bindings, /sensor/bindings/{id}, /sensor/import | administrator, or an API key with `edit_sensors` |
 | GET, POST | /import/targets, /import/template, /import/preview, /import, /import/batches, /import/batches/{id}, /import/batches/{id}/revert | manage |
 | GET | /export/spools, /export/filaments, /export/vendors, /export/locations | manage |
 | POST | /bulk/spool, /bulk/filament | edit (action `delete`: manage) |

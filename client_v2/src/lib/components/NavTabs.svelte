@@ -13,7 +13,7 @@
 	// `show` decides whether a tab appears at all. Absent means always. Account, Users
 	// and the audit log are not tabs: they would crowd the bar off the edge of a laptop
 	// screen, so they hang off the account link in the top bar instead (see TopBar and
-	// routes/account).
+	// routes/account). Climate is linked from the dashboard for the same reason.
 	interface Tab {
 		href: Pathname;
 		label: () => string;

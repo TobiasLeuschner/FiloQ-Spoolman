@@ -32,6 +32,8 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import Thermometer from '@lucide/svelte/icons/thermometer';
+	import { resolve } from '$app/paths';
 
 	// The board groups spools into cards by one field and writes that field when a spool is
 	// dragged between them. Which field is a view mode (see $lib/dashboard/fields); the page
@@ -674,9 +676,14 @@
 		{#if !isEmpty}
 			<span class="hint">{m['dashboard.dragHint']({ field: field.label })}</span>
 		{/if}
-		{#if !field.choices}
-			<button class="add" onclick={addGroup}><Plus size={14} /> {m['dashboard.newGroup']()}</button>
-		{/if}
+		<div class="actions">
+			<!-- The climate page is reached from here rather than from a tab of its own: the tab
+			     bar is full at laptop width. -->
+			<a class="climate" href={resolve('/climate')}><Thermometer size={14} /> {m['nav.climate']()}</a>
+			{#if !field.choices}
+				<button class="add" onclick={addGroup}><Plus size={14} /> {m['dashboard.newGroup']()}</button>
+			{/if}
+		</div>
 	</div>
 
 	<div
@@ -914,8 +921,26 @@
 	.menu-note :global(svg) {
 		vertical-align: -2px;
 	}
-	.add {
+	.actions {
 		margin-left: auto;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.climate {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--accent-link);
+		font-size: 12.5px;
+		padding: 6px 8px;
+		text-decoration: none;
+		border-radius: var(--radius);
+	}
+	.climate:hover {
+		text-decoration: underline;
+	}
+	.add {
 		display: flex;
 		align-items: center;
 		gap: 6px;
@@ -1180,7 +1205,7 @@
 	/* Phone: keep the controls together on the first row (title · group-by · new group)
 	   and give the hint the full width of the row below them. */
 	@media (max-width: 640px) {
-		.add {
+		.actions {
 			order: 2;
 		}
 		.hint {

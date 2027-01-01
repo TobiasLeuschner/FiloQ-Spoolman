@@ -21,10 +21,11 @@ from starlette.responses import Response
 
 from spoolman.auth.audit import AuditEvent, record
 from spoolman.auth.dependencies import require_user
-from spoolman.auth.levels import covers, parse_level
+from spoolman.auth.levels import Level, covers, parse_level
 from spoolman.auth.principal import Principal
 from spoolman.database import auth_api_key as auth_api_key_db
 from spoolman.database import auth_user as auth_user_db
+from spoolman.database import models as db_models
 from spoolman.database.database import get_db_session
 from spoolman.exceptions import ItemNotFoundError
 
@@ -84,6 +85,33 @@ async def find(
     )
 
 
+def _administrator_rights_refused(
+    body: models.ApiKeyCreateRequest | models.ApiKeyUpdateRequest,
+    principal: Principal,
+) -> str | None:
+    """Say why a key may not get the administrator rights asked for, if it may not."""
+    if principal.is_admin:
+        return None
+    if body.edit_workflows:
+        return "Only administrators can allow a key to edit workflows."
+    if body.edit_sensors:
+        return "Only administrators can allow a key to set up sensors."
+    return None
+
+
+def _changes(key: db_models.AuthApiKey, level: Level | None, body: models.ApiKeyUpdateRequest) -> dict[str, object]:
+    """List what a change actually changes, for the update and the audit log."""
+    detail: dict[str, object] = {}
+    if level is not None and key.level != str(level):
+        detail["from"] = key.level
+        detail["to"] = str(level)
+    for flag in ("edit_workflows", "edit_sensors"):
+        wanted = getattr(body, flag)
+        if wanted is not None and bool(getattr(key, flag)) != wanted:
+            detail[flag] = wanted
+    return detail
+
+
 @router.post(
     "",
     name="Create an API key",
@@ -116,8 +144,8 @@ async def create(
     if not covers(principal.level, level):
         return _message(FORBIDDEN, f"You cannot issue a key at the '{level}' level, which is above your own.")
 
-    if body.edit_workflows and not principal.is_admin:
-        return _message(FORBIDDEN, "Only administrators can allow a key to edit workflows.")
+    if refused := _administrator_rights_refused(body, principal):
+        return _message(FORBIDDEN, refused)
 
     if await auth_api_key_db.count_for_user(db, principal.user_id) >= MAX_KEYS_PER_USER:
         return _message(
@@ -133,6 +161,7 @@ async def create(
         level=level,
         expires_days=body.expires_days,
         edit_workflows=body.edit_workflows,
+        edit_sensors=body.edit_sensors,
     )
 
     await record(
@@ -145,6 +174,7 @@ async def create(
             "level": str(level),
             "expires_days": body.expires_days,
             "edit_workflows": body.edit_workflows,
+            "edit_sensors": body.edit_sensors,
         },
     )
 
@@ -191,21 +221,17 @@ async def update(
             return _message(BAD_REQUEST, str(exc))
         if not covers(principal.level, level):
             return _message(FORBIDDEN, f"You cannot set a key to the '{level}' level, which is above your own.")
-    if body.edit_workflows and not principal.is_admin:
-        return _message(FORBIDDEN, "Only administrators can allow a key to edit workflows.")
+    if refused := _administrator_rights_refused(body, principal):
+        return _message(FORBIDDEN, refused)
 
-    detail: dict[str, object] = {}
-    if level is not None and key.level != str(level):
-        detail["from"] = key.level
-        detail["to"] = str(level)
-    if body.edit_workflows is not None and bool(key.edit_workflows) != body.edit_workflows:
-        detail["edit_workflows"] = body.edit_workflows
+    detail = _changes(key, level, body)
     if detail:
         await auth_api_key_db.update(
             db=db,
             key=key,
             level=level if "to" in detail else None,
             edit_workflows=body.edit_workflows if "edit_workflows" in detail else None,
+            edit_sensors=body.edit_sensors if "edit_sensors" in detail else None,
         )
         await record(
             request,

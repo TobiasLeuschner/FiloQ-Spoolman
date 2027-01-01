@@ -39,6 +39,7 @@ from . import (
     notification,
     other,
     search,
+    sensor,
     setting,
     spool,
     stats,
@@ -217,6 +218,7 @@ app.include_router(tag.router)
 app.include_router(stocktake.router)
 app.include_router(migration.router)
 app.include_router(workflow.router)
+app.include_router(sensor.router)
 
 
 # Routes that must stay reachable without credentials.

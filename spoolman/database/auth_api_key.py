@@ -44,6 +44,7 @@ async def create(
     level: Level,
     expires_days: int | None = None,
     edit_workflows: bool = False,
+    edit_sensors: bool = False,
 ) -> tuple[models.AuthApiKey, str]:
     """Issue a new API key.
 
@@ -63,6 +64,7 @@ async def create(
         expires_days: How long the key should live, or None for no expiry.
         edit_workflows: Whether the key may edit workflows. The caller refuses this for
             anyone but an administrator.
+        edit_sensors: Whether the key may set up sensors. Likewise only for administrators.
 
     Returns:
         tuple: The stored key and the complete plaintext key, which is the only time
@@ -83,6 +85,7 @@ async def create(
         last_used=None,
         revoked=False,
         edit_workflows=edit_workflows,
+        edit_sensors=edit_sensors,
     )
     db.add(key)
     await db.commit()
@@ -196,6 +199,7 @@ async def update(
     key: models.AuthApiKey,
     level: Level | None = None,
     edit_workflows: bool | None = None,
+    edit_sensors: bool | None = None,
 ) -> None:
     """Change the level of a key or whether it may edit workflows, keeping its secret.
 
@@ -209,12 +213,15 @@ async def update(
         key: The key to change.
         level: The new level, or None to keep it.
         edit_workflows: Whether the key may edit workflows, or None to keep it.
+        edit_sensors: Whether the key may set up sensors, or None to keep it.
 
     """
     if level is not None:
         key.level = str(level)
     if edit_workflows is not None:
         key.edit_workflows = edit_workflows
+    if edit_sensors is not None:
+        key.edit_sensors = edit_sensors
     await db.commit()
 
 

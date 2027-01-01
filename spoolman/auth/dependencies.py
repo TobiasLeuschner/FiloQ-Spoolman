@@ -182,6 +182,7 @@ def _principal_for_api_key(key: models.AuthApiKey, user: models.AuthUser) -> Pri
         api_key_id=key.id,
         api_key_name=key.name,
         edits_workflows=bool(key.edit_workflows) and user.is_admin,
+        edits_sensors=bool(key.edit_sensors) and user.is_admin,
     )
 
 
@@ -388,6 +389,31 @@ def require_workflow_admin() -> Callable[[Request], Awaitable[Principal]]:
         if not env.is_auth_enabled():
             return principal
         if not principal.can_edit_workflows:
+            raise PermissionDeniedError("This operation requires administrator rights.")
+        return principal
+
+    setattr(gate, AUTH_LEVEL_ATTR, Level.MANAGE)
+    return gate
+
+
+def require_sensor_admin() -> Callable[[Request], Awaitable[Principal]]:
+    """Build a dependency for the sensor setup: sources, assignments and the import.
+
+    Like :func:`require_workflow_admin`: an administrator, or an API key its administrator
+    owner allowed to set up sensors (with the manage level), so the FiloQ app can set up
+    the server's sensors with the key it signs in with.
+
+    Returns:
+        Callable: A FastAPI dependency yielding the principal.
+
+    """
+    inner = require_level(Level.MANAGE, allow_anonymous=False)
+
+    async def gate(request: Request) -> Principal:
+        principal = await inner(request)
+        if not env.is_auth_enabled():
+            return principal
+        if not principal.can_edit_sensors:
             raise PermissionDeniedError("This operation requires administrator rights.")
         return principal
 
