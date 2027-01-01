@@ -368,7 +368,9 @@ async def test_history_of_a_location_and_a_spool(api: httpx.AsyncClient, net: Fa
         max_humidity=50,
     )
     now = datetime.utcnow().replace(microsecond=0)
-    for minutes, humidity in ((60, "41"), (30, "43"), (2, "44"), (0, "45")):
+    # 50, not 60 minutes: a point at exactly one hour falls out of the one-hour window once the
+    # request comes a second later.
+    for minutes, humidity in ((50, "41"), (30, "43"), (2, "44"), (0, "45")):
         net.states["sensor.box_humidity"]["state"] = humidity
         await _run_at(now - timedelta(minutes=minutes))
 
