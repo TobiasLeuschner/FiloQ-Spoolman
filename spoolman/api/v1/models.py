@@ -1076,6 +1076,13 @@ class AuthSessionInfo(BaseModel):
             "administrator allowed to."
         ),
     )
+    can_edit_sensors: bool = Field(
+        default=False,
+        description=(
+            "Whether the caller may set up sensor sources and assignments: an administrator, or an API key "
+            "an administrator allowed to."
+        ),
+    )
     user: AuthUserInfo | None = Field(default=None, description="The signed-in user, if any.")
 
 
@@ -1153,6 +1160,13 @@ class AuthApiKeyInfo(BaseModel):
             "administrator and the key has the manage level."
         ),
     )
+    edit_sensors: bool = Field(
+        default=False,
+        description=(
+            "Whether the key may set up sensor sources and assignments. Only takes effect while its owner is "
+            "an administrator and the key has the manage level."
+        ),
+    )
 
     @staticmethod
     def from_db(key: models.AuthApiKey, owner_level: str) -> "AuthApiKeyInfo":
@@ -1169,6 +1183,7 @@ class AuthApiKeyInfo(BaseModel):
             revoked=key.revoked,
             expired=key.expires is not None and key.expires <= datetime.utcnow(),
             edit_workflows=bool(key.edit_workflows),
+            edit_sensors=bool(key.edit_sensors),
         )
 
 
@@ -1200,6 +1215,13 @@ class ApiKeyCreateRequest(BaseModel):
             "administrators. The FiloQ app asks for this for the key it signs in with."
         ),
     )
+    edit_sensors: bool = Field(
+        default=False,
+        description=(
+            "Allow the key to set up sensor sources (with their credentials) and assignments, which API keys "
+            "otherwise cannot. Only for administrators. The FiloQ app asks for this for the key it signs in with."
+        ),
+    )
 
 
 class ApiKeyUpdateRequest(BaseModel):
@@ -1213,6 +1235,10 @@ class ApiKeyUpdateRequest(BaseModel):
     edit_workflows: bool | None = Field(
         default=None,
         description="Allow or stop the key creating and changing workflows. Allowing it is only for administrators.",
+    )
+    edit_sensors: bool | None = Field(
+        default=None,
+        description="Allow or stop the key setting up sensors. Allowing it is only for administrators.",
     )
 
 

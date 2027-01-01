@@ -62,6 +62,11 @@ FEATURES: Final[dict[str, int]] = {
     "workflow_webhooks": 1,
     "workflow_http": 1,
     "workflow_schedules": 1,
+    # Sensors read by the server: /sensor (sources, bindings to a location or a spool, read now,
+    # climate history, import of the app's setup). The values go to the FiloQ app's extra fields
+    # filoq_humidity, filoq_temperature and filoq_climate_at. A client that sees this feature
+    # leaves reading sensors to the server.
+    "sensors": 1,
     # Request conventions.
     "idempotency_keys": 1,
     "change_source_headers": 1,

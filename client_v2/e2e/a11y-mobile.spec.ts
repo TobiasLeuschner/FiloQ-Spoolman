@@ -13,6 +13,7 @@ const STATIC_ROUTES: { path: string; label: string }[] = [
 	{ path: '/', label: 'library (home)' },
 	{ path: '/dashboard', label: 'dashboard' },
 	{ path: '/labels', label: 'labels' },
+	{ path: '/climate', label: 'climate' },
 	{ path: '/settings', label: 'settings' }
 ];
 

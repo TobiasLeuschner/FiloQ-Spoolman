@@ -93,6 +93,8 @@ export interface ApiKeyInfo {
 	expired: boolean;
 	/** Whether the key may create and change workflows (while its owner is an administrator). */
 	edit_workflows?: boolean;
+	/** Whether the key may set up sensors (while its owner is an administrator). */
+	edit_sensors?: boolean;
 }
 
 export interface ApiKeyCreated {
@@ -109,20 +111,22 @@ export function createApiKey(
 	name: string,
 	level: Level,
 	expiresDays: number | null,
-	editWorkflows = false
+	editWorkflows = false,
+	editSensors = false
 ): Promise<ApiKeyCreated> {
 	return postJson<ApiKeyCreated>('/auth/apikey', {
 		name,
 		level,
 		expires_days: expiresDays,
-		edit_workflows: editWorkflows
+		edit_workflows: editWorkflows,
+		edit_sensors: editSensors
 	});
 }
 
-/** Change a key's level or workflow right. The secret stays the same; the change applies from the key's next request. */
+/** Change a key's level, workflow or sensor right. The secret stays the same; the change applies from the key's next request. */
 export function updateApiKey(
 	id: number,
-	change: { level?: Level; edit_workflows?: boolean }
+	change: { level?: Level; edit_workflows?: boolean; edit_sensors?: boolean }
 ): Promise<ApiKeyInfo> {
 	return patchJson<ApiKeyInfo>(`/auth/apikey/${id}`, change);
 }

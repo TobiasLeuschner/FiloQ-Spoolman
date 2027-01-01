@@ -39,6 +39,9 @@ class Principal:
     # An API key of an administrator that was allowed to edit workflows. It gets exactly
     # that administrator right and no other; see require_workflow_admin.
     edits_workflows: bool = False
+    # Likewise for the sensor setup (sources with their credentials, assignments); see
+    # require_sensor_admin.
+    edits_sensors: bool = False
     # Multi-tenancy seam (see AUTHENTICATION_PLAN.md). Always None today. It exists now
     # so that every auth database function already threads a tenant through its
     # signature, and adding tenancy later becomes a filter inside those functions
@@ -49,6 +52,11 @@ class Principal:
     def can_edit_workflows(self) -> bool:
         """Whether this principal may create and change workflows."""
         return self.is_admin or self.edits_workflows
+
+    @property
+    def can_edit_sensors(self) -> bool:
+        """Whether this principal may set up sensor sources and assignments."""
+        return self.is_admin or self.edits_sensors
 
     def covers(self, required: Level) -> bool:
         """Check whether this principal satisfies a level requirement.

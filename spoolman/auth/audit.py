@@ -98,6 +98,11 @@ class AuditEvent(StrEnum):
     WORKFLOW_WEBHOOK_CREATED = "workflow_webhook.created"
     WORKFLOW_WEBHOOK_UPDATED = "workflow_webhook.updated"
     WORKFLOW_WEBHOOK_DELETED = "workflow_webhook.deleted"
+    # Sensor sources hold a Home Assistant token and make the server contact other systems.
+    SENSOR_SOURCE_CREATED = "sensor_source.created"
+    SENSOR_SOURCE_UPDATED = "sensor_source.updated"
+    SENSOR_SOURCE_DELETED = "sensor_source.deleted"
+    SENSOR_IMPORTED = "sensor.imported"
 
 
 def _actor_kind(principal: Principal | None) -> str:

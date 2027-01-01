@@ -41,12 +41,14 @@
 	let expiresDays = $state<number | null>(90);
 	// Off for a key made here; the FiloQ app asks for it for the key it signs in with.
 	let editWorkflows = $state(false);
+	let editSensors = $state(false);
 	let formError = $state('');
 
 	// The key whose level is being changed, and the level chosen for it.
 	let editingId = $state<number | null>(null);
 	let editLevel = $state<Level>('read');
 	let editWorkflowsChoice = $state(false);
+	let editSensorsChoice = $state(false);
 	let editSaving = $state(false);
 	let editError = $state('');
 
@@ -80,6 +82,7 @@
 		level = 'read';
 		expiresDays = 90;
 		editWorkflows = false;
+		editSensors = false;
 		formError = '';
 		creating = true;
 	}
@@ -93,7 +96,13 @@
 		submitting = true;
 		formError = '';
 		try {
-			revealed = await createApiKey(name.trim(), level, expiresDays, auth.isAdmin && editWorkflows);
+			revealed = await createApiKey(
+				name.trim(),
+				level,
+				expiresDays,
+				auth.isAdmin && editWorkflows,
+				auth.isAdmin && editSensors
+			);
 			creating = false;
 			await load();
 		} catch (e) {
@@ -111,6 +120,7 @@
 		const options = grantableLevels(auth.level);
 		editLevel = options.includes(key.level) ? key.level : options[options.length - 1];
 		editWorkflowsChoice = key.edit_workflows ?? false;
+		editSensorsChoice = key.edit_sensors ?? false;
 		editError = '';
 	}
 
@@ -119,9 +129,10 @@
 		editSaving = true;
 		editError = '';
 		try {
-			const change: { level?: Level; edit_workflows?: boolean } = {};
+			const change: { level?: Level; edit_workflows?: boolean; edit_sensors?: boolean } = {};
 			if (editLevel !== key.level) change.level = editLevel;
 			if (editWorkflowsChoice !== (key.edit_workflows ?? false)) change.edit_workflows = editWorkflowsChoice;
+			if (editSensorsChoice !== (key.edit_sensors ?? false)) change.edit_sensors = editSensorsChoice;
 			await updateApiKey(key.id, change);
 			editingId = null;
 			await load();
@@ -201,6 +212,9 @@
 						{#if key.edit_workflows}
 							· {m['account.keyEditWorkflowsOn']()}
 						{/if}
+						{#if key.edit_sensors}
+							· {m['account.keyEditSensorsOn']()}
+						{/if}
 						{#if key.effective_level !== key.level}
 							<!-- The key outranks its owner, so the server is capping it. Saying
 							     so beats silently showing a level it does not actually have. -->
@@ -266,6 +280,14 @@
 						/>
 						<p class="hint">{m['account.keyEditWorkflowsHint']()}</p>
 					{/if}
+					{#if auth.isAdmin || key.edit_sensors}
+						<Checkbox
+							bind:checked={editSensorsChoice}
+							disabled={editSaving || (!auth.isAdmin && !editSensorsChoice)}
+							label={m['account.keyEditSensors']()}
+						/>
+						<p class="hint">{m['account.keyEditSensorsHint']()}</p>
+					{/if}
 					<p class="hint">{m['account.keyChangeLevelHint']()}</p>
 					{#if editError}<p class="error" role="alert">{editError}</p>{/if}
 					<div class="form-actions">
@@ -273,7 +295,9 @@
 							type="submit"
 							variant="primary"
 							disabled={editSaving ||
-								(editLevel === key.level && editWorkflowsChoice === (key.edit_workflows ?? false))}
+								(editLevel === key.level &&
+									editWorkflowsChoice === (key.edit_workflows ?? false) &&
+									editSensorsChoice === (key.edit_sensors ?? false))}
 						>
 							{m['buttons.save']()}
 						</Button>
@@ -328,6 +352,8 @@
 					label={m['account.keyEditWorkflows']()}
 				/>
 				<p class="hint">{m['account.keyEditWorkflowsHint']()}</p>
+				<Checkbox bind:checked={editSensors} disabled={submitting} label={m['account.keyEditSensors']()} />
+				<p class="hint">{m['account.keyEditSensorsHint']()}</p>
 			{/if}
 
 			{#if formError}<p class="error" role="alert">{formError}</p>{/if}
