@@ -9,7 +9,7 @@ This file collects what is not released yet.
 
 * **Sensors**: the server reads humidity and temperature from Home Assistant or an HTTP/JSON endpoint
   (Node-RED, ESPHome) and writes them to the spools of a location, or to a single spool, and to the location.
-  A new *Climate* page shows the latest values and their history with the humidity limit; administrators set up
+  A new *Climate* page, linked from the dashboard, shows the latest values and their history with the humidity limit; administrators set up
   sources and assignments there, or in the FiloQ app, which stores them on the server. Tokens are stored
   encrypted. API keys get a new opt-in, *May set up sensors* (`edit_sensors`), that only administrators can give,
   like the one for workflows. The FiloQ app leaves reading sensors to a server that has this (`sensors` in

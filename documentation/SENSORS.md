@@ -2,7 +2,7 @@
 
 FiloQ Spoolman reads humidity and temperature from Home Assistant or any HTTP/JSON endpoint
 (Node-RED, ESPHome, a script) and stores the values on your spools and locations. The server
-reads them around the clock, also when no phone is on. Web client: **Climate**.
+reads them around the clock, also when no phone is on. Web client: **Dashboard → Climate** (`/climate`).
 
 ## What is stored
 
@@ -33,7 +33,7 @@ They are created on **spools** and **locations** the first time a sensor needs t
 In the web interface (below), or in the FiloQ app, which stores everything on the server (see
 *The FiloQ app*).
 
-1. Climate → **Setup** → **Add source**.
+1. Dashboard → Climate → **Setup** → **Add source**.
    * Home Assistant: the address (`http://homeassistant.local:8123`) and a long-lived access token
      (your profile → Security → Long-lived access tokens). **Test connection** checks the token.
    * HTTP / JSON: the base address, optionally headers such as an API key.
