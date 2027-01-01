@@ -243,6 +243,23 @@ GATED_ROUTES: list[tuple[str, str, str]] = [
     ("PATCH", "/workflow/webhooks/1", "manage"),
     ("DELETE", "/workflow/webhooks/1", "manage"),
     ("POST", "/workflow/webhooks/1/rotate", "manage"),
+    # Sensors: their values and history are browsing; reading them now is managing.
+    # The setup records the level manage: an administrator, or a key allowed to.
+    ("GET", "/sensor/bindings", "read"),
+    ("GET", "/sensor/history", "read"),
+    ("POST", "/sensor/read", "manage"),
+    ("GET", "/sensor/sources", "manage"),
+    ("POST", "/sensor/sources", "manage"),
+    ("POST", "/sensor/sources/test", "manage"),
+    ("GET", "/sensor/sources/1", "manage"),
+    ("PATCH", "/sensor/sources/1", "manage"),
+    ("DELETE", "/sensor/sources/1", "manage"),
+    ("POST", "/sensor/sources/1/test", "manage"),
+    ("GET", "/sensor/sources/1/entities", "manage"),
+    ("POST", "/sensor/bindings", "manage"),
+    ("PATCH", "/sensor/bindings/1", "manage"),
+    ("DELETE", "/sensor/bindings/1", "manage"),
+    ("POST", "/sensor/import", "manage"),
 ]
 
 # The routes that must stay reachable with no credentials, mirroring PUBLIC_ROUTES in
@@ -328,6 +345,10 @@ def _template(path: str) -> str:
         "/workflow/credentials/1": "/workflow/credentials/{credential_id}",
         "/workflow/webhooks/1": "/workflow/webhooks/{webhook_id}",
         "/workflow/webhooks/1/rotate": "/workflow/webhooks/{webhook_id}/rotate",
+        "/sensor/sources/1": "/sensor/sources/{source_id}",
+        "/sensor/sources/1/test": "/sensor/sources/{source_id}/test",
+        "/sensor/sources/1/entities": "/sensor/sources/{source_id}/entities",
+        "/sensor/bindings/1": "/sensor/bindings/{binding_id}",
     }
     return replacements.get(path, path)
 
@@ -356,9 +377,9 @@ def test_every_gated_route_is_listed() -> None:
     instance, eleven for stocktakes, and two for location ids. The ecosystem extensions
     add 56: capabilities, spool history, statistics, notifications and their channels
     and thresholds, CSV import, bulk edits, the location export and backups. Workflows
-    add 35.
+    add 35, sensors 15.
     """
-    assert len(GATED_ROUTES) == 168
+    assert len(GATED_ROUTES) == 183
 
 
 @pytest.mark.parametrize(
