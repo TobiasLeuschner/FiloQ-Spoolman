@@ -18,6 +18,15 @@
 		oninput?: (value: string) => void;
 		/** Accessible name, for use outside a <Field> or <label> that supplies one. */
 		ariaLabel?: string;
+		maxlength?: number;
+		/** Show a chevron so the field reads as a dropdown (only while there are options). */
+		chevron?: boolean;
+		/** Label of a last entry that takes the typed text as a new value, offered while
+		 *  the text matches no option exactly. */
+		createLabel?: (text: string) => string;
+		/** A display name and a short value (a reading, a count) shown with an option.
+		 *  Typing matches the name too. */
+		describe?: (option: string) => { title?: string; badge?: string } | undefined;
 	}
 
 	let {
@@ -30,7 +39,11 @@
 		disabled = false,
 		underline = false,
 		oninput,
-		ariaLabel
+		ariaLabel,
+		maxlength,
+		chevron = false,
+		createLabel,
+		describe
 	}: Props = $props();
 
 	// Named by the enclosing <Field>'s label cell when there is one; see fieldLabel.ts.
@@ -56,8 +69,19 @@
 	let filtered = $derived.by(() => {
 		const q = String(value).trim().toLowerCase();
 		if (!typing || !q) return options;
-		return options.filter((o) => o.toLowerCase().includes(q));
+		return options.filter(
+			(o) => o.toLowerCase().includes(q) || (describe?.(o)?.title ?? '').toLowerCase().includes(q)
+		);
 	});
+	// The typed text, offered as a new value when no option is exactly it.
+	let createText = $derived.by(() => {
+		const q = String(value).trim();
+		if (!createLabel || !typing || !q) return '';
+		return options.some((o) => o.toLowerCase() === q.toLowerCase()) ? '' : q;
+	});
+	// Keyboard highlight runs over the options, then the create entry.
+	let count = $derived(filtered.length + (createText ? 1 : 0));
+	let showChevron = $derived(chevron && options.length > 0);
 
 	function reposition() {
 		if (!inputEl) return;
@@ -66,7 +90,7 @@
 	}
 
 	function openList() {
-		if (disabled || options.length === 0 || open) return;
+		if (disabled || (options.length === 0 && !createLabel) || open) return;
 		reposition();
 		open = true;
 		typing = false;
@@ -105,7 +129,7 @@
 			return;
 		}
 		if (e.key === 'ArrowDown') {
-			highlight = Math.min(highlight + 1, filtered.length - 1);
+			highlight = Math.min(highlight + 1, count - 1);
 			e.preventDefault();
 		} else if (e.key === 'ArrowUp') {
 			highlight = Math.max(highlight - 1, 0);
@@ -117,6 +141,8 @@
 			// surrounding form while the dropdown is open.
 			if (highlight >= 0 && highlight < filtered.length) {
 				choose(filtered[highlight]);
+			} else if (createText && highlight === filtered.length) {
+				choose(createText);
 			} else {
 				const q = String(value).trim().toLowerCase();
 				const exact = filtered.find((o) => o.toLowerCase() === q);
@@ -159,31 +185,46 @@
 	});
 </script>
 
-<input
-	bind:this={inputEl}
-	class="cbx"
-	class:mono
-	class:underline
-	class:invalid
-	{value}
-	{placeholder}
-	{disabled}
-	role="combobox"
-	aria-expanded={open}
-	aria-controls={listId}
-	aria-label={ariaLabel}
-	aria-labelledby={ariaLabel ? undefined : fieldLabelId}
-	aria-autocomplete="list"
-	aria-invalid={invalid ? 'true' : undefined}
-	aria-required={required ? 'true' : undefined}
-	autocomplete="off"
-	onfocus={openList}
-	onclick={openList}
-	onblur={onBlur}
-	oninput={onInput}
-	onkeydown={onKeydown}
-/>
-{#if open && filtered.length > 0}
+{#snippet field()}
+	<input
+		bind:this={inputEl}
+		class="cbx"
+		class:mono
+		class:underline
+		class:invalid
+		class:has-chevron={showChevron}
+		{value}
+		{placeholder}
+		{disabled}
+		{maxlength}
+		role="combobox"
+		aria-expanded={open}
+		aria-controls={listId}
+		aria-label={ariaLabel}
+		aria-labelledby={ariaLabel ? undefined : fieldLabelId}
+		aria-autocomplete="list"
+		aria-invalid={invalid ? 'true' : undefined}
+		aria-required={required ? 'true' : undefined}
+		autocomplete="off"
+		onfocus={openList}
+		onclick={openList}
+		onblur={onBlur}
+		oninput={onInput}
+		onkeydown={onKeydown}
+	/>
+{/snippet}
+
+{#if showChevron}
+	<span class="cbx-wrap" class:underline>
+		{@render field()}
+		<svg class="cbx-chevron" class:open viewBox="0 0 24 24" aria-hidden="true">
+			<path d="M6 9l6 6 6-6" />
+		</svg>
+	</span>
+{:else}
+	{@render field()}
+{/if}
+{#if open && count > 0}
 	<ul
 		bind:this={listEl}
 		use:portal
@@ -205,10 +246,38 @@
 					}}
 					onmouseenter={() => (highlight = i)}
 				>
-					{opt}
+					{#if describe?.(opt)}
+						{@const d = describe(opt)}
+						<span class="cbx-row">
+							<span class="cbx-text">
+								{#if d?.title}<span class="cbx-title">{d.title}</span>{/if}
+								<span class={d?.title ? 'cbx-sub' : undefined}>{opt}</span>
+							</span>
+							{#if d?.badge}<span class="cbx-badge">{d.badge}</span>{/if}
+						</span>
+					{:else}
+						{opt}
+					{/if}
 				</button>
 			</li>
 		{/each}
+		{#if createText && createLabel}
+			<li role="option" aria-selected="false" class="cbx-create-item" class:sep={filtered.length > 0}>
+				<button
+					type="button"
+					class="cbx-opt cbx-create"
+					class:hl={highlight === filtered.length}
+					onpointerdown={(e) => {
+						e.preventDefault();
+						choose(createText);
+					}}
+					onmouseenter={() => (highlight = filtered.length)}
+				>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+					{createLabel(createText)}
+				</button>
+			</li>
+		{/if}
 	</ul>
 {/if}
 
@@ -268,6 +337,98 @@
 		color: var(--text);
 		font-size: 13px;
 		cursor: pointer;
+	}
+	/* Chevron variant: the wrapper takes the input's outer spacing. */
+	.cbx-wrap {
+		position: relative;
+		display: block;
+		width: 100%;
+		margin-top: 5px;
+	}
+	.cbx-wrap .cbx {
+		margin-top: 0;
+	}
+	.cbx-wrap.underline {
+		margin-top: 0;
+	}
+	.cbx.has-chevron {
+		padding-right: 34px;
+	}
+	.cbx.has-chevron.underline {
+		padding-right: 22px;
+	}
+	.cbx-chevron {
+		position: absolute;
+		right: 10px;
+		top: 50%;
+		width: 16px;
+		height: 16px;
+		margin-top: -8px;
+		fill: none;
+		stroke: var(--text);
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		pointer-events: none;
+		transition: transform 0.15s;
+	}
+	.cbx-wrap.underline .cbx-chevron {
+		right: 0;
+	}
+	.cbx-chevron.open {
+		transform: rotate(180deg);
+	}
+	.cbx-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.cbx-text {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		flex-grow: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.cbx-sub {
+		font-family: var(--font-mono);
+		font-size: 11.5px;
+		color: var(--text-muted);
+	}
+	.cbx-badge {
+		flex-shrink: 0;
+		font-size: 12px;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: var(--accent-wash);
+		color: var(--text);
+		white-space: nowrap;
+	}
+	.cbx-create-item.sep {
+		border-top: 1px solid var(--border);
+		margin-top: 4px;
+		padding-top: 4px;
+	}
+	.cbx-create {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--accent);
+	}
+	.cbx-create svg {
+		width: 15px;
+		height: 15px;
+		flex-shrink: 0;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.2;
+		stroke-linecap: round;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.cbx-chevron {
+			transition: none;
+		}
 	}
 	.cbx-opt.hl {
 		background: var(--accent-wash);

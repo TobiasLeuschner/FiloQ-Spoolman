@@ -4,6 +4,7 @@
 	// for HTTP a path and the JSON path of each value.
 	import { untrack } from 'svelte';
 	import Button from '../Button.svelte';
+	import Combobox from '../Combobox.svelte';
 	import * as api from '$lib/api/sensors';
 	import { getLocationIds, type LocationRef } from '$lib/api/locations';
 	import * as m from '$lib/paraglide/messages';
@@ -80,6 +81,10 @@
 		error = '';
 		const h = ref(humidity);
 		const t = ref(temperature);
+		if (!initial && target === 'location' && !location.trim()) {
+			error = m['sensors.binding.needLocation']();
+			return;
+		}
 		if (!h && !t) {
 			error = m['sensors.binding.needOne']();
 			return;
@@ -106,6 +111,18 @@
 
 	function options(metric: 'humidity' | 'temperature') {
 		return entities.filter((e) => e.metric === metric);
+	}
+
+	let locationNames = $derived(locations.map((l) => l.name));
+	let entityIds = $derived({
+		humidity: options('humidity').map((e) => e.entity_id),
+		temperature: options('temperature').map((e) => e.entity_id)
+	});
+	let entityById = $derived(new Map(entities.map((e) => [e.entity_id, e])));
+	function describeEntity(id: string) {
+		const e = entityById.get(id);
+		if (!e) return undefined;
+		return { title: e.name, badge: `${e.state}${e.unit ? ` ${e.unit}` : ''}` };
 	}
 </script>
 
@@ -135,10 +152,16 @@
 			{#if target === 'location'}
 				<label class="field">
 					<span class="field-label">{m['sensors.binding.location']()}</span>
-					<input class="ctl" list="sensor-locations" bind:value={location} required maxlength="64" />
-					<datalist id="sensor-locations">
-						{#each locations as l (l.id)}<option value={l.name}></option>{/each}
-					</datalist>
+					<Combobox
+						value={location}
+						options={locationNames}
+						oninput={(v) => (location = v)}
+						placeholder={m['sensors.binding.locationPlaceholder']()}
+						createLabel={(name) => m['sensors.binding.newLocation']({ name })}
+						maxlength={64}
+						required
+						chevron
+					/>
 				</label>
 			{:else}
 				<label class="field">
@@ -156,18 +179,20 @@
 				<label class="field wide">
 					<span class="field-label">{isHa ? m['sensors.binding.entity']() : m['sensors.binding.path']()}</span
 					>
-					<input
-						class="ctl"
-						list={isHa ? `sensor-entities-${row.key}` : undefined}
-						bind:value={row.value.entity}
-						placeholder={isHa ? `sensor.box_${row.key}` : '/filoq/box'}
-					/>
 					{#if isHa}
-						<datalist id="sensor-entities-{row.key}">
-							{#each options(row.key as 'humidity' | 'temperature') as e (e.entity_id)}
-								<option value={e.entity_id}>{e.name} ({e.state}{e.unit ? ` ${e.unit}` : ''})</option>
-							{/each}
-						</datalist>
+						{@const ids = entityIds[row.key as 'humidity' | 'temperature']}
+						<Combobox
+							value={row.value.entity}
+							options={ids}
+							oninput={(v) => (row.value.entity = v)}
+							placeholder={ids.length > 0
+								? m['sensors.binding.entityPlaceholder']()
+								: `sensor.box_${row.key}`}
+							describe={describeEntity}
+							chevron
+						/>
+					{:else}
+						<input class="ctl" bind:value={row.value.entity} placeholder="/filoq/box" />
 					{/if}
 				</label>
 				{#if !isHa}
@@ -256,6 +281,25 @@
 		font: inherit;
 		font-size: 12.5px;
 		min-width: 0;
+	}
+	/* The shared Combobox, sized like the selects beside it. */
+	.field :global(input.cbx) {
+		height: 40px;
+		margin-top: 0;
+		padding: 0 8px;
+		border: 1px solid var(--border-input);
+		border-radius: var(--radius-sm);
+		background: var(--input-bg);
+		font-size: 12.5px;
+	}
+	.field :global(input.cbx.has-chevron) {
+		padding-right: 32px;
+	}
+	.field :global(.cbx-wrap) {
+		margin-top: 0;
+	}
+	.field :global(input.cbx:focus) {
+		border-color: var(--accent);
 	}
 	.ctl.num {
 		width: 80px;
